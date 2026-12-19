@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Swing Analysis</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>Swing Analysis</h1>
+      <p class="sub">Upload a golf swing video. Pose tracking runs in your browser, so the video never leaves your computer.</p>
+    </header>
+
+    <main>
+      <section class="card" id="setup">
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept="video/*" hidden />
+          <span id="drop-text"><strong>Choose a swing video</strong> or drop it here</span>
+        </label>
+
+        <div class="preview" id="preview" hidden>
+          <div class="stage">
+            <video id="video" playsinline muted preload="auto"></video>
+            <canvas id="overlay"></canvas>
+          </div>
+
+          <div class="options">
+            <fieldset>
+              <legend>Golfer</legend>
+              <label><input type="radio" name="handed" value="right" checked /> Right-handed</label>
+              <label><input type="radio" name="handed" value="left" /> Left-handed</label>
+            </fieldset>
+            <fieldset>
+              <legend>Camera view</legend>
+              <label><input type="radio" name="view" value="face-on" checked /> Face-on (camera facing the golfer)</label>
+              <label><input type="radio" name="view" value="down-the-line" /> Down the line (camera behind, looking at the target)</label>
+            </fieldset>
+            <fieldset>
+              <legend>Video speed</legend>
+              <select id="slowmo">
+                <option value="1">Real time</option>
+                <option value="2">Slow motion, 2x (about 60 fps)</option>
+                <option value="4">Slow motion, 4x (about 120 fps)</option>
+                <option value="8">Slow motion, 8x (about 240 fps)</option>
+              </select>
+              <p class="hint">Only changes the backswing and downswing times. The tempo ratio is the same either way.</p>
+            </fieldset>
+            <fieldset>
+              <legend>Part of the clip to analyze</legend>
+              <div class="trim">
+                <label>Start <input type="number" id="start" min="0" step="0.1" value="0" /> s</label>
+                <label>End <input type="number" id="end" min="0" step="0.1" value="0" /> s</label>
+                <button type="button" class="link" id="set-start">Use current time as start</button>
+                <button type="button" class="link" id="set-end">Use current time as end</button>
+              </div>
+              <p class="hint">Keep one swing in the window, ideally under 10 seconds. Analysis samples 30 frames a second.</p>
+            </fieldset>
+            <button type="button" id="analyze" class="primary">Analyze swing</button>
+            <div class="progress" id="progress" hidden>
+              <div class="bar"><div id="progress-bar"></div></div>
+              <span id="progress-text"></span>
+            </div>
+            <p class="error" id="error" hidden></p>
+          </div>
+        </div>
+      </section>
+
+      <section id="results" hidden>
+        <div class="card score-card">
+          <div class="score" id="score"><span id="score-value">0</span><small>/100</small></div>
+          <div>
+            <h2>Swing score</h2>
+            <p id="score-text"></p>
+            <p class="hint" id="detection-text"></p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Key frames</h2>
+          <p class="hint">Click a frame to jump the video there.</p>
+          <div class="keyframes" id="keyframes"></div>
+        </div>
+
+        <div class="card">
+          <h2>Hand path</h2>
+          <p class="hint">Hand height relative to the shoulders through the swing, with the detected positions marked.</p>
+          <div id="chart"></div>
+        </div>
+
+        <div class="card">
+          <h2>Coaching notes</h2>
+          <div id="notes"></div>
+        </div>
+
+        <div class="card">
+          <h2>Metrics</h2>
+          <table class="metrics">
+            <thead><tr><th>Measure</th><th>You</th><th>Target</th><th>Score</th></tr></thead>
+            <tbody id="metrics"></tbody>
+          </table>
+          <p class="hint">Target ranges come from published 3D measurements of tour and club golfers (sources under each measure). This app measures from one 2D video, so treat your numbers as estimates. Items marked * are the hardest to see from one camera and the least reliable.</p>
+        </div>
+
+        <div class="card">
+          <h2>Ask Claude for a coach's review</h2>
+          <p class="hint">Optional. Sends the metrics and the four key frames (not the video) to Claude with your own Anthropic API key. The key is stored only in this browser.</p>
+          <div class="claude-row">
+            <input type="password" id="api-key" placeholder="Anthropic API key (sk-ant-...)" autocomplete="off" />
+            <button type="button" id="ask-claude" class="primary">Get coaching notes</button>
+          </div>
+          <p class="error" id="claude-error" hidden></p>
+          <div class="claude-output" id="claude-output" hidden></div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
