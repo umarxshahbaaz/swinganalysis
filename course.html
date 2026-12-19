@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#1f7a4a" />
+    <title>Course yardages</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/course/course.css" />
+  </head>
+  <body class="course-page">
+    <header class="top">
+      <nav class="tabs"><a href="./index.html">Swing analysis</a><a href="./course.html" aria-current="page">Course</a></nav>
+      <h1>Course yardages</h1>
+      <p class="sub">Find your course, get front, centre and back yardages, hazard carries and green slopes. Free, using OpenStreetMap and Canadian lidar data.</p>
+    </header>
+
+    <main>
+      <section class="card" id="finder">
+        <form id="search-form" class="search-row">
+          <input type="search" id="q" placeholder="Course name, e.g. Kedron Dells" autocomplete="off" />
+          <button type="submit" class="primary">Search</button>
+          <button type="button" id="near-me" class="secondary">Courses near me</button>
+        </form>
+        <p class="error" id="search-error" hidden></p>
+        <p class="hint" id="search-status" hidden></p>
+        <ul class="results" id="results"></ul>
+        <div id="recent-wrap" hidden>
+          <h3>Recent courses</h3>
+          <ul class="results" id="recent"></ul>
+        </div>
+      </section>
+
+      <section id="course" hidden>
+        <div class="card course-head">
+          <div>
+            <h2 id="course-name"></h2>
+            <p class="hint" id="course-meta"></p>
+          </div>
+          <div class="course-actions">
+            <button type="button" class="link" id="change-course">Change course</button>
+            <button type="button" class="link" id="refresh-course">Refresh map data</button>
+          </div>
+        </div>
+
+        <div class="card notice" id="no-holes" hidden></div>
+
+        <div class="hole-nav card" id="hole-nav">
+          <button type="button" class="secondary" id="prev" aria-label="Previous hole">&#8249;</button>
+          <select id="hole-select" aria-label="Hole"></select>
+          <button type="button" class="secondary" id="next" aria-label="Next hole">&#8250;</button>
+          <div class="hole-info" id="hole-info"></div>
+        </div>
+
+        <div class="course-grid">
+          <div class="card map-card">
+            <svg id="hole-svg" class="hole-svg" role="img" aria-label="Hole map"></svg>
+            <p class="hint">Tap the map to measure: the first number is from you (or the tee), the second is to the centre of the green. White marks are lay-up distances to the green.</p>
+          </div>
+
+          <div class="side">
+            <div class="card">
+              <div class="from-row">
+                <span>Yardages from</span>
+                <div class="seg" id="from-seg">
+                  <button type="button" data-from="tee" aria-pressed="true">Tee</button>
+                  <button type="button" data-from="gps" aria-pressed="false">My location</button>
+                </div>
+                <select id="tee-select" aria-label="Tee box" hidden></select>
+              </div>
+              <p class="hint" id="gps-status"></p>
+              <div class="fcb" id="fcb">
+                <div><small>Front</small><strong id="y-front">-</strong></div>
+                <div class="centre"><small>Centre</small><strong id="y-centre">-</strong></div>
+                <div><small>Back</small><strong id="y-back">-</strong></div>
+              </div>
+              <p class="plays" id="plays-like" hidden></p>
+              <h3>Hazards</h3>
+              <ul class="list" id="hazards"></ul>
+              <h3>Lay-ups</h3>
+              <ul class="list" id="layups"></ul>
+              <div class="units"><label>Units <select id="units"><option value="yd">Yards</option><option value="m">Metres</option></select></label></div>
+            </div>
+
+            <div class="card">
+              <h2>Green read</h2>
+              <svg id="green-svg" class="green-svg" role="img" aria-label="Green slope"></svg>
+              <div id="green-read"><p class="hint">Loading slope data...</p></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="credits">
+      Course maps &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.
+      Elevation: Natural Resources Canada HRDEM, contains information licensed under the
+      <a href="https://open.canada.ca/en/open-government-licence-canada" target="_blank" rel="noopener">Open Government Licence - Canada</a>.
+      Yardages and slopes are estimates from community map data, so check them against course markers.
+    </footer>
+
+    <script type="module" src="/src/course/main.js"></script>
+  </body>
+</html>
