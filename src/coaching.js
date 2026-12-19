@@ -59,6 +59,24 @@ const TIPS = {
     low: 'Your lead arm bends a lot at the top. Keep it extended (not locked) for a wider, more repeatable arc.',
     ok: 'Your lead arm stays extended at the top.',
   },
+  pelvisSwayImpact: {
+    low: 'Your hips have not moved toward the target by impact. Tour players arrive with the pelvis about 11 to 12 cm ahead of where it started; that is what puts the bottom of the swing in front of the ball. Feel the lead hip bump toward the target as the downswing starts.',
+    high: 'Your hips slide a long way toward the target. Some slide is good, but this much can leave the club behind and the face open. Feel the hips turn as well as shift.',
+    ok: 'Your hips get toward the target by impact, like a tour player\'s.',
+  },
+  swayGapImpact: {
+    low: 'At impact your chest is level with or ahead of your hips. Tour players keep the chest a little behind with the hips leading, which keeps the strike ball first. Feel your chest stay back as the hips go forward.',
+    ok: 'Hips lead the chest into impact. Good.',
+  },
+  ballPosition: {
+    low: 'The ball is further back in your stance than usual for this club. Move it a ball or two toward your lead foot.',
+    high: 'The ball is further forward in your stance than usual for this club, which makes it easy to hit the ground first. Move it a ball or two back.',
+    ok: 'Ball position suits this club.',
+  },
+  handsAheadImpact: {
+    low: 'Your hands are behind the ball at impact (the clubhead is passing them). With irons, the hands should lead so the club hits down on the ball first. Practise short punch shots holding the hands ahead at impact.',
+    ok: 'Your hands lead the clubhead at impact. Good.',
+  },
   handHeightTop: {
     low: 'Your hands are low at the top. That can be fine, but a little more arm lift may add width.',
     high: 'Your hands are very high at the top. Check the arms are not lifting independently of the body turn.',

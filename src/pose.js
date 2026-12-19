@@ -89,3 +89,35 @@ export async function trackVideo(video, { start = 0, end = video.duration, fps =
 }
 
 export const POSE_CONNECTIONS = PoseLandmarker.POSE_CONNECTIONS;
+
+/**
+ * Grab grayscale copies of the video at the given times (for ball
+ * tracking), at most `maxWidth` pixels wide. Frames identical to the one
+ * before (asking for a time between two real frames) are dropped.
+ * Returns [{ t, w, h, gray }].
+ */
+export async function grabGrayFrames(video, times, { maxWidth = 960, onProgress } = {}) {
+  const scale = Math.min(1, maxWidth / video.videoWidth);
+  const w = Math.round(video.videoWidth * scale), h = Math.round(video.videoHeight * scale);
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const out = [];
+  let prev = null;
+  for (let k = 0; k < times.length; k++) {
+    const t = Math.round(times[k] * 1000) / 1000;
+    await seek(video, t);
+    ctx.drawImage(video, 0, 0, w, h);
+    const { data } = ctx.getImageData(0, 0, w, h);
+    const gray = new Uint8Array(w * h);
+    let diff = 0;
+    for (let i = 0, j = 0; i < gray.length; i++, j += 4) {
+      gray[i] = (data[j] * 77 + data[j + 1] * 150 + data[j + 2] * 29) >> 8;
+      if (prev && diff < 1) diff += gray[i] !== prev[i] ? 1 : 0;
+    }
+    if (!prev || diff) out.push({ t, w, h, gray });
+    prev = gray;
+    onProgress?.((k + 1) / times.length);
+  }
+  return out;
+}

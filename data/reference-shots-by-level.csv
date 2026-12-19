@@ -1,0 +1,161 @@
+level,club,carry_yd,ball_speed_mph,launch_deg,launch_sd_deg,spin_rpm,model_peak_height_yd,model_land_angle_deg,estimated
+PGA Tour average,Driver,282,171,10.4,2.3,2545,34.22,43.31,no
+PGA Tour average,3-wood,249,162,9.3,2.3,3663,34.02,44.63,no
+PGA Tour average,5-wood,236,156,9.7,2.3,4322,35.33,46.29,no
+PGA Tour average,7-wood,227,148,10,2.3,4400,31.64,44.38,yes
+PGA Tour average,Hybrid (3 or 4),231,149,10.2,2.4,4587,33.62,45.83,no
+PGA Tour average,3-iron,218,145,10.3,2.4,4404,30.61,43.86,no
+PGA Tour average,4-iron,209,140,10.8,2.4,4782,30.36,44.4,no
+PGA Tour average,5-iron,199,135,11.9,2.4,5280,31.41,46.1,no
+PGA Tour average,6-iron,188,130,14,2.4,6204,34.58,49.43,no
+PGA Tour average,7-iron,176,123,16.1,2.4,7124,34.33,50.55,no
+PGA Tour average,8-iron,164,118,17.8,2.4,8078,33.24,50.96,no
+PGA Tour average,9-iron,152,112,20,2.4,8793,31.88,51.32,no
+PGA Tour average,Pitching wedge,142,104,23.7,2.4,9316,30.99,52.67,no
+PGA Tour average,Gap wedge (50°),126,100,27,2.4,9600,32.16,54.92,yes
+PGA Tour average,Sand wedge (56°),105,89,30.5,2.4,10000,27.83,55.13,yes
+PGA Tour average,Lob wedge (60°),86,79,33.5,2.4,10200,23.63,55.24,yes
+"Men, 0 to 5 handicap",Driver,231.34,145.5,10.4,2.8,3688.5,27.83,41.09,yes
+"Men, 0 to 5 handicap",3-wood,218.17,146.81,9.3,2.8,4207.75,28.33,41.8,yes
+"Men, 0 to 5 handicap",5-wood,206.78,141.37,9.7,2.8,4964.76,29.36,43.74,yes
+"Men, 0 to 5 handicap",7-wood,198.89,134.12,10,2.8,5054.36,26.05,41.78,yes
+"Men, 0 to 5 handicap",Hybrid (3 or 4),215.29,143.28,10.2,3,3890.34,27.09,40.8,yes
+"Men, 0 to 5 handicap",3-iron,203.17,139.43,10.3,3,3735.13,24.61,38.77,yes
+"Men, 0 to 5 handicap",4-iron,194.78,134.62,10.8,3,4055.72,24.48,39.29,yes
+"Men, 0 to 5 handicap",5-iron,185.46,129.82,11.9,3,4478.08,25.67,41.23,yes
+"Men, 0 to 5 handicap",6-iron,175.21,125.01,14,3,5261.75,29.27,45.59,yes
+"Men, 0 to 5 handicap",7-iron,164.03,118.28,16.1,3,6042.02,30.06,47.64,yes
+"Men, 0 to 5 handicap",8-iron,152.84,113.47,17.8,3,6851.13,30.02,48.76,yes
+"Men, 0 to 5 handicap",9-iron,141.66,107.7,20,3,7457.54,29.01,49.31,yes
+"Men, 0 to 5 handicap",Pitching wedge,132.34,100.01,23.7,3,7901.1,28.36,50.88,yes
+"Men, 0 to 5 handicap",Gap wedge (50°),117.43,96.16,27,3,8141.97,29.58,53.31,yes
+"Men, 0 to 5 handicap",Sand wedge (56°),97.86,85.58,30.5,3,8481.22,25.67,53.67,yes
+"Men, 0 to 5 handicap",Lob wedge (60°),80.15,75.97,33.5,3,8650.84,21.83,53.94,yes
+"Men, 6 to 12 handicap",Driver,197.46,132.15,10.4,3.6,3732.44,21.18,36.03,yes
+"Men, 6 to 12 handicap",3-wood,189.87,135.3,9.3,3.6,4138.44,21.9,36.8,yes
+"Men, 6 to 12 handicap",5-wood,179.96,130.29,9.7,3.6,4882.98,22.71,38.88,yes
+"Men, 6 to 12 handicap",7-wood,173.09,123.61,10,3.6,4971.1,20.03,36.79,yes
+"Men, 6 to 12 handicap",Hybrid (3 or 4),190.54,133.74,10.2,4,3637.55,21.18,35.8,yes
+"Men, 6 to 12 handicap",3-iron,179.81,130.15,10.3,4,3492.43,19.2,33.87,yes
+"Men, 6 to 12 handicap",4-iron,172.39,125.66,10.8,4,3792.19,19.12,34.44,yes
+"Men, 6 to 12 handicap",5-iron,164.14,121.18,11.9,4,4187.11,20.2,36.45,yes
+"Men, 6 to 12 handicap",6-iron,155.07,116.69,14,4,4919.85,23.48,41.27,yes
+"Men, 6 to 12 handicap",7-iron,145.17,110.4,16.1,4,5649.42,24.48,43.78,yes
+"Men, 6 to 12 handicap",8-iron,135.27,105.92,17.8,4,6405.96,24.68,45.21,yes
+"Men, 6 to 12 handicap",9-iron,125.37,100.53,20,4,6972.96,24.06,46.03,yes
+"Men, 6 to 12 handicap",Pitching wedge,117.13,93.35,23.7,4,7387.71,23.83,48.08,yes
+"Men, 6 to 12 handicap",Gap wedge (50°),103.93,89.76,27,4,7612.92,25.09,50.87,yes
+"Men, 6 to 12 handicap",Sand wedge (56°),86.61,79.89,30.5,4,7930.13,21.93,51.6,yes
+"Men, 6 to 12 handicap",Lob wedge (60°),70.94,70.91,33.5,4,8088.73,18.75,52.19,yes
+"Men, 13 to 20 handicap",Driver,175.63,123.34,10.4,4.9,3607.39,16.79,31.77,yes
+"Men, 13 to 20 handicap",3-wood,169.22,127.05,9.3,4.9,3903.96,17.2,32.11,yes
+"Men, 13 to 20 handicap",5-wood,160.39,122.34,9.7,4.9,4606.31,17.85,34.02,yes
+"Men, 13 to 20 handicap",7-wood,154.27,116.07,10,4.9,4689.44,15.71,32.13,yes
+"Men, 13 to 20 handicap",Hybrid (3 or 4),170.11,126.23,10.2,4.7,3275.68,16.61,31.01,yes
+"Men, 13 to 20 handicap",3-iron,160.53,122.84,10.3,4.7,3144.99,15.07,29.35,yes
+"Men, 13 to 20 handicap",4-iron,153.91,118.61,10.8,4.7,3414.93,15.04,29.93,yes
+"Men, 13 to 20 handicap",5-iron,146.54,114.37,11.9,4.7,3770.56,16.02,32,yes
+"Men, 13 to 20 handicap",6-iron,138.44,110.14,14,4.7,4430.41,18.95,36.91,yes
+"Men, 13 to 20 handicap",7-iron,129.61,104.21,16.1,4.7,5087.4,20.21,40.05,yes
+"Men, 13 to 20 handicap",8-iron,120.77,99.97,17.8,4.7,5768.68,20.78,42,yes
+"Men, 13 to 20 handicap",9-iron,111.93,94.89,20,4.7,6279.27,20.57,43.25,yes
+"Men, 13 to 20 handicap",Pitching wedge,104.57,88.11,23.7,4.7,6652.76,20.6,45.66,yes
+"Men, 13 to 20 handicap",Gap wedge (50°),92.79,84.72,27,4.7,6855.57,21.87,48.78,yes
+"Men, 13 to 20 handicap",Sand wedge (56°),77.32,75.4,30.5,4.7,7141.22,19.24,49.81,yes
+"Men, 13 to 20 handicap",Lob wedge (60°),63.33,66.93,33.5,4.7,7284.04,16.53,50.74,yes
+"Men, 21 to 28 handicap",Driver,175.42,127.09,10.4,4.8,4325.04,20.69,36.42,yes
+"Men, 21 to 28 handicap",3-wood,161.57,127.46,9.3,4.8,4597.04,19.53,35.44,yes
+"Men, 21 to 28 handicap",5-wood,153.14,122.74,9.7,4.8,5424.08,20.11,37.37,yes
+"Men, 21 to 28 handicap",7-wood,147.3,116.45,10,4.8,5521.97,17.59,35.16,yes
+"Men, 21 to 28 handicap",Hybrid (3 or 4),156.1,123.73,10.2,5.1,3718.05,16.91,31.94,yes
+"Men, 21 to 28 handicap",3-iron,147.31,120.41,10.3,5.1,3569.72,15.3,30.17,yes
+"Men, 21 to 28 handicap",4-iron,141.23,116.26,10.8,5.1,3876.11,15.24,30.75,yes
+"Men, 21 to 28 handicap",5-iron,134.47,112.1,11.9,5.1,4279.77,16.19,32.88,yes
+"Men, 21 to 28 handicap",6-iron,127.04,107.95,14,5.1,5028.73,18.97,37.77,yes
+"Men, 21 to 28 handicap",7-iron,118.93,102.14,16.1,5.1,5774.45,19.71,40.19,yes
+"Men, 21 to 28 handicap",8-iron,110.82,97.99,17.8,5.1,6547.72,19.64,41.39,yes
+"Men, 21 to 28 handicap",9-iron,102.71,93,20,5.1,7127.28,19.31,42.5,yes
+"Men, 21 to 28 handicap",Pitching wedge,95.95,86.36,23.7,5.1,7551.2,19.43,45.1,yes
+"Men, 21 to 28 handicap",Gap wedge (50°),85.14,83.04,27,5.1,7781.4,20.7,48.3,yes
+"Men, 21 to 28 handicap",Sand wedge (56°),70.95,73.91,30.5,5.1,8105.63,18.26,49.49,yes
+"Men, 21 to 28 handicap",Lob wedge (60°),58.11,65.6,33.5,5.1,8267.74,15.72,50.51,yes
+LPGA Tour average,Driver,223,143,12.6,2.7,2506,25.86,38.72,no
+LPGA Tour average,3-wood,200,135,11.6,2.7,2595,20.52,34.25,no
+LPGA Tour average,5-wood,189,130,12.3,2.7,4320,26.07,41.44,no
+LPGA Tour average,7-wood,174,123,12.7,2.7,4693,24.09,40.78,no
+LPGA Tour average,Hybrid (3 or 4),178,125,13.9,1.8,4504,27,43.03,no
+LPGA Tour average,3-iron,172,119,14,1.8,4700,24.27,41.52,yes
+LPGA Tour average,4-iron,175,118,13.9,1.8,4608,23.3,40.64,no
+LPGA Tour average,5-iron,166,114,14.6,1.8,4966,23.09,41.34,no
+LPGA Tour average,6-iron,155,111,16.7,1.8,5904,26.06,45.33,no
+LPGA Tour average,7-iron,143,106,18.5,1.8,6630,25.77,46.36,no
+LPGA Tour average,8-iron,133,102,20.8,1.8,7413,26.05,47.9,no
+LPGA Tour average,9-iron,123,95,23.5,1.8,7605,24.66,48.52,no
+LPGA Tour average,Pitching wedge,111,88,25.2,1.8,8465,21.87,48.06,no
+LPGA Tour average,Gap wedge (50°),99,84,28,1.8,8600,22.15,50.15,yes
+LPGA Tour average,Sand wedge (56°),82,75,31,1.8,8800,19.22,50.69,yes
+LPGA Tour average,Lob wedge (60°),67,67,34,1.8,9000,16.75,51.74,yes
+"Women, 0 to 5 handicap",Driver,178.65,136.95,12.6,2.9,2676.15,23.84,37.5,yes
+"Women, 0 to 5 handicap",3-wood,165,126.1,11.6,2.9,2550.78,16.78,30.84,yes
+"Women, 0 to 5 handicap",5-wood,155.92,121.43,12.3,2.9,4246.39,21.24,37.61,yes
+"Women, 0 to 5 handicap",7-wood,143.55,114.9,12.7,2.9,4613.04,19.58,37.06,yes
+"Women, 0 to 5 handicap",Hybrid (3 or 4),151.1,113.82,13.9,2.9,4044.71,19.73,36.88,yes
+"Women, 0 to 5 handicap",3-iron,146.01,108.35,14,2.9,4220.72,17.67,35.42,yes
+"Women, 0 to 5 handicap",4-iron,148.55,107.44,13.9,2.9,4138.1,16.93,34.55,yes
+"Women, 0 to 5 handicap",5-iron,140.91,103.8,14.6,2.9,4459.6,16.89,35.47,yes
+"Women, 0 to 5 handicap",6-iron,131.58,101.07,16.7,2.9,5301.94,19.59,40.1,yes
+"Women, 0 to 5 handicap",7-iron,121.39,96.52,18.5,2.9,5953.91,19.71,41.62,yes
+"Women, 0 to 5 handicap",8-iron,112.9,92.88,20.8,2.9,6657.06,20.24,43.6,yes
+"Women, 0 to 5 handicap",9-iron,104.41,86.5,23.5,2.9,6829.49,19.4,44.73,yes
+"Women, 0 to 5 handicap",Pitching wedge,94.23,80.13,25.2,2.9,7601.79,17.35,44.6,yes
+"Women, 0 to 5 handicap",Gap wedge (50°),84.04,76.49,28,2.9,7723.02,17.75,47.08,yes
+"Women, 0 to 5 handicap",Sand wedge (56°),69.61,68.29,31,2.9,7902.63,15.55,48.14,yes
+"Women, 0 to 5 handicap",Lob wedge (60°),56.87,61.01,34,2.9,8082.23,13.65,49.64,yes
+"Women, 6 to 12 handicap",Driver,139.75,122.83,12.6,4.6,2429.21,16.92,31.36,yes
+"Women, 6 to 12 handicap",3-wood,131.28,112.09,11.6,4.6,2276.44,11.34,24.94,yes
+"Women, 6 to 12 handicap",5-wood,124.06,107.93,12.3,4.6,3789.69,14.07,30.24,yes
+"Women, 6 to 12 handicap",7-wood,114.22,102.12,12.7,4.6,4116.9,12.96,29.7,yes
+"Women, 6 to 12 handicap",Hybrid (3 or 4),122.14,100.2,13.9,3.2,3536.21,12.9,29.76,yes
+"Women, 6 to 12 handicap",3-iron,118.02,95.39,14,3.2,3690.09,11.54,28.56,yes
+"Women, 6 to 12 handicap",4-iron,120.08,94.59,13.9,3.2,3617.86,11.06,27.92,yes
+"Women, 6 to 12 handicap",5-iron,113.9,91.38,14.6,3.2,3898.93,11.09,28.77,yes
+"Women, 6 to 12 handicap",6-iron,106.36,88.98,16.7,3.2,4635.38,13.23,33.64,yes
+"Women, 6 to 12 handicap",7-iron,98.12,84.97,18.5,3.2,5205.38,13.63,35.74,yes
+"Women, 6 to 12 handicap",8-iron,91.26,81.76,20.8,3.2,5820.14,14.3,38.27,yes
+"Women, 6 to 12 handicap",9-iron,84.4,76.15,23.5,3.2,5970.88,13.99,40.1,yes
+"Women, 6 to 12 handicap",Pitching wedge,76.17,70.54,25.2,3.2,6646.09,12.66,40.57,yes
+"Women, 6 to 12 handicap",Gap wedge (50°),67.93,67.33,28,3.2,6752.08,13.13,43.43,yes
+"Women, 6 to 12 handicap",Sand wedge (56°),56.27,60.12,31,3.2,6909.1,11.66,45.17,yes
+"Women, 6 to 12 handicap",Lob wedge (60°),45.97,53.71,34,3.2,7066.13,10.34,47.22,yes
+"Women, 13 to 20 handicap",Driver,103.01,108.71,12.6,3.9,2330.61,11.84,26.25,yes
+"Women, 13 to 20 handicap",3-wood,94.49,97.71,11.6,3.9,2129.89,7.48,20.49,yes
+"Women, 13 to 20 handicap",5-wood,89.29,94.09,12.3,3.9,3545.71,9.03,24.27,yes
+"Women, 13 to 20 handicap",7-wood,82.21,89.02,12.7,3.9,3851.86,8.33,24.01,yes
+"Women, 13 to 20 handicap",Hybrid (3 or 4),85.97,85.92,13.9,5.2,3204.69,8.06,24.08,yes
+"Women, 13 to 20 handicap",3-iron,83.07,81.79,14,5.2,3344.14,7.22,23.33,yes
+"Women, 13 to 20 handicap",4-iron,84.52,81.11,13.9,5.2,3278.68,6.93,22.83,yes
+"Women, 13 to 20 handicap",5-iron,80.17,78.36,14.6,5.2,3533.41,6.99,23.75,yes
+"Women, 13 to 20 handicap",6-iron,74.86,76.29,16.7,5.2,4200.81,8.45,28.09,yes
+"Women, 13 to 20 handicap",7-iron,69.06,72.86,18.5,5.2,4717.38,8.81,30.38,yes
+"Women, 13 to 20 handicap",8-iron,64.23,70.11,20.8,5.2,5274.5,9.45,33.2,yes
+"Women, 13 to 20 handicap",9-iron,59.4,65.3,23.5,5.2,5411.11,9.47,35.77,yes
+"Women, 13 to 20 handicap",Pitching wedge,53.61,60.49,25.2,5.2,6023.02,8.71,36.82,yes
+"Women, 13 to 20 handicap",Gap wedge (50°),47.81,57.74,28,5.2,6119.07,9.16,40.02,yes
+"Women, 13 to 20 handicap",Sand wedge (56°),39.6,51.55,31,5.2,6261.38,8.26,42.42,yes
+"Women, 13 to 20 handicap",Lob wedge (60°),32.36,46.05,34,5.2,6403.68,7.41,45.01,yes
+"Women, 21 to 28 handicap",Driver,78.72,97.28,12.6,5.1,2700.58,9.2,23.85,yes
+"Women, 21 to 28 handicap",3-wood,76.78,88.49,11.6,5.1,2258.77,5.8,18.67,yes
+"Women, 21 to 28 handicap",5-wood,72.56,85.21,12.3,5.1,3760.26,6.9,21.75,yes
+"Women, 21 to 28 handicap",7-wood,66.8,80.62,12.7,5.1,4084.93,6.37,21.81,yes
+"Women, 21 to 28 handicap",Hybrid (3 or 4),73.83,78.83,13.9,4.9,2987.13,6.23,21.85,yes
+"Women, 21 to 28 handicap",3-iron,71.34,75.05,14,4.9,3117.12,5.6,21.26,yes
+"Women, 21 to 28 handicap",4-iron,72.59,74.42,13.9,4.9,3056.1,5.38,20.88,yes
+"Women, 21 to 28 handicap",5-iron,68.86,71.89,14.6,4.9,3293.53,5.44,21.78,yes
+"Women, 21 to 28 handicap",6-iron,64.29,70,16.7,4.9,3915.63,6.62,25.81,yes
+"Women, 21 to 28 handicap",7-iron,59.32,66.85,18.5,4.9,4397.12,6.95,28.13,yes
+"Women, 21 to 28 handicap",8-iron,55.17,64.33,20.8,4.9,4916.42,7.55,31.12,yes
+"Women, 21 to 28 handicap",9-iron,51.02,59.91,23.5,4.9,5043.76,7.66,33.84,yes
+"Women, 21 to 28 handicap",Pitching wedge,46.04,55.5,25.2,4.9,5614.13,7.1,35.2,yes
+"Women, 21 to 28 handicap",Gap wedge (50°),41.06,52.97,28,4.9,5703.66,7.52,38.55,yes
+"Women, 21 to 28 handicap",Sand wedge (56°),34.01,47.3,31,4.9,5836.3,6.83,41.26,yes
+"Women, 21 to 28 handicap",Lob wedge (60°),27.79,42.25,34,4.9,5968.95,6.17,44.09,yes

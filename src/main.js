@@ -1,7 +1,10 @@
-import { analyzeSwing, SOURCES } from './analysis.js';
+import { analyzeSwing, remeasureWithBall, SOURCES } from './analysis.js';
 import { coachingNotes } from './coaching.js';
-import { trackVideo, loadLandmarker, POSE_CONNECTIONS } from './pose.js';
+import { trackVideo, grabGrayFrames, loadLandmarker, POSE_CONNECTIONS } from './pose.js';
 import { renderMarkdown } from './markdown.js';
+import { CLUBS, LEVELS, CLUB_BY_ID } from './clubs.js';
+import { trackBall } from './ball.js';
+import { ballSearchSetup, measureLaunch, evaluateShot, overallScore, explainMismatch, CONTACT_TIPS, toNormalized } from './shot.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
@@ -9,6 +12,21 @@ const overlay = $('overlay');
 let analysis = null;
 let keyFrames = [];
 let videoUrl = null;
+
+// ------------------------------------------------------- club and level
+
+const PREFS = 'swinganalysis.prefs';
+const prefs = JSON.parse(localStorage.getItem(PREFS) ?? '{}');
+$('club').innerHTML = CLUBS.map((c) => `<option value="${c.id}">${escapeHtml(c.label)}</option>`).join('');
+$('level').innerHTML = LEVELS.map((l) => `<option value="${l.id}">${escapeHtml(l.label)}</option>`).join('');
+$('club').value = prefs.club ?? '7i';
+$('level').value = prefs.level ?? 'm2';
+for (const id of ['club', 'level']) {
+  $(id).addEventListener('change', () => {
+    prefs[id] = $(id).value;
+    localStorage.setItem(PREFS, JSON.stringify(prefs));
+  });
+}
 
 // ------------------------------------------------------------ file input
 
@@ -60,6 +78,10 @@ $('analyze').addEventListener('click', async () => {
   const handed = document.querySelector('input[name=handed]:checked').value;
   const view = document.querySelector('input[name=view]:checked').value;
   const slowMotion = parseFloat($('slowmo').value) || 1;
+  const club = $('club').value;
+  const level = $('level').value;
+  const carryIn = parseFloat($('carry').value);
+  const manual = { contact: $('contact').value || null, carry: Number.isFinite(carryIn) && carryIn > 0 ? carryIn : null };
 
   hideError();
   $('analyze').disabled = true;
@@ -70,10 +92,20 @@ $('analyze').addEventListener('click', async () => {
     await loadLandmarker();
     const frames = await trackVideo(video, {
       start, end, fps: 30,
-      onProgress: (p) => setProgress(p, `Tracking your body: ${Math.round(p * 100)}%`),
+      onProgress: (p) => setProgress(p * 0.85, `Tracking your body: ${Math.round(p * 100)}%`),
     });
-    setProgress(1, 'Measuring the swing…');
-    analysis = analyzeSwing(frames, { aspect: video.videoWidth / video.videoHeight, handed, view, slowMotion });
+    setProgress(0.85, 'Measuring the swing…');
+    let a = analyzeSwing(frames, { aspect: video.videoWidth / video.videoHeight, handed, view, slowMotion, club });
+    setProgress(0.88, 'Looking for the ball…');
+    const ball = await findTheBall(a, { start, end, slowMotion });
+    const launch = measureLaunch(ball.track, { view, pxPerM: ball.setup?.pxPerM, slowMotion, handed });
+    a = remeasureWithBall(a, { impactIndex: ball.impactIndex, ball: ball.normalized });
+    const shot = evaluateShot({ clubId: club, levelId: level, launch, manual });
+    a.ball = ball;
+    a.shot = shot;
+    a.overall = overallScore(a.score, shot.score);
+    a.mismatch = explainMismatch(a.score, shot, a.metrics);
+    analysis = a;
     window.__swing = { frames, analysis }; // handy for debugging in the console
     keyFrames = await captureKeyFrames(analysis);
     renderResults(analysis);
@@ -89,6 +121,47 @@ $('analyze').addEventListener('click', async () => {
     video.controls = true;
   }
 });
+
+/**
+ * Second pass over the video for the ball: a few frames at address, a
+ * light sampling up to impact (to follow the ball if the camera drifts),
+ * then every frame we can get for a short while after impact.
+ */
+async function findTheBall(a, { start, end, slowMotion }) {
+  const s = a.series;
+  const tA = s[a.phases.address].t, tI = s[a.phases.impact].t;
+  const times = [];
+  for (let k = -2; k <= 2; k++) times.push(tA + k / 30);
+  for (let t = tA + 0.1; t < tI - 0.25; t += 0.1) times.push(t);
+  // Real-time video rarely goes past 60 fps; slow motion stretches the flight.
+  const after = Math.min(3, 0.5 * slowMotion + 0.2);
+  for (let t = tI - 0.25; t <= Math.min(end, tI + after); t += 1 / 60) times.push(t);
+  const clean = [...new Set(times.filter((t) => t >= start && t <= end).map((t) => Math.round(t * 1000) / 1000))].sort((p, q) => p - q);
+  const gray = await grabGrayFrames(video, clean, {
+    maxWidth: 960,
+    onProgress: (p) => setProgress(0.88 + 0.12 * p, `Looking for the ball: ${Math.round(p * 100)}%`),
+  });
+  if (gray.length < 8) return { track: null, gray: [] };
+  const { w, h } = gray[0];
+  const setup = ballSearchSetup(a, w, h);
+  const nearest = (t) => gray.reduce((b, f, i) => (Math.abs(f.t - t) < Math.abs(gray[b].t - t) ? i : b), 0);
+  const maxSpeedPx = (90 / Math.max(1, slowMotion)) * setup.pxPerM / 60 * 1.5;
+  const track = trackBall(gray, {
+    roi: setup.roi, avoid: setup.avoid, prefer: setup.prefer, expectedR: setup.expectedR, address: nearest(tA), impact: nearest(tI),
+    exclude: (i) => setup.bodyBox(gray[i].t), maxSpeedPx,
+  });
+  // The frame before the ball left is impact; map it back to the pose frames.
+  let impactIndex = null;
+  if (track.found && track.leaveIndex > 0) {
+    const tImpact = gray[track.leaveIndex - 1].t;
+    impactIndex = s.reduce((b, f, i) => (Math.abs(f.t - tImpact) < Math.abs(s[b].t - tImpact) ? i : b), 0);
+  }
+  return {
+    track, setup, impactIndex, w, h,
+    normalized: track.ball ? toNormalized(track.ball, w, h) : null,
+    flight: track.points.map((p) => ({ t: p.t, ...toNormalized(p, w, h) })),
+  };
+}
 
 function setProgress(fraction, text) {
   $('progress').hidden = false;
@@ -183,25 +256,59 @@ async function captureKeyFrames(a) {
     const ctx = c.getContext('2d');
     ctx.drawImage(video, 0, 0, c.width, c.height);
     drawSkeleton(ctx, a.track[i].lm, c.width, c.height, { lineWidth: Math.max(2, c.width / 160) });
+    drawBall(ctx, a, key, c.width, c.height);
     out.push({ key, name, t, dataUrl: c.toDataURL('image/jpeg', 0.85) });
   }
   return out;
+}
+
+function drawBall(ctx, a, key, w, h) {
+  const b = a.ball?.normalized;
+  if (!b) return;
+  ctx.strokeStyle = '#ffd400';
+  ctx.lineWidth = Math.max(2, w / 200);
+  const r = Math.max(6, (a.ball.track.ball.r / a.ball.w) * w * 2.2);
+  if (key === 'address' || key === 'impact') {
+    ctx.beginPath(); ctx.arc(b.x * w, b.y * h, r, 0, Math.PI * 2); ctx.stroke();
+  }
+  if (key === 'impact' || key === 'finish') {
+    ctx.fillStyle = '#ffd400';
+    for (const p of a.ball.flight) { ctx.beginPath(); ctx.arc(p.x * w, p.y * h, r / 2.5, 0, Math.PI * 2); ctx.fill(); }
+  }
 }
 
 // --------------------------------------------------------------- results
 
 function renderResults(a) {
   // Score
-  $('score-value').textContent = a.score;
-  $('score').style.setProperty('--pct', a.score);
-  $('score').dataset.band = a.score >= 80 ? 'good' : a.score >= 60 ? 'fair' : 'work';
+  const band = (v) => (v >= 80 ? 'good' : v >= 60 ? 'fair' : 'work');
+  const hasShot = a.shot.score != null;
+  $('score-value').textContent = a.overall;
+  $('score').style.setProperty('--pct', a.overall);
+  $('score').dataset.band = band(a.overall);
+  $('score-title').textContent = hasShot ? 'Overall score' : 'Swing score';
+  $('swing-score').textContent = a.score;
+  $('shot-score').textContent = hasShot ? a.shot.score : 'n/a';
+  $('club-name').textContent = `${CLUB_BY_ID[a.options.club].label}, compared with ${a.shot.ref.level.label.replace(/^(Men|Women)/, (c) => c.toLowerCase())}`;
   $('score-text').textContent =
-    a.score >= 80 ? 'A solid swing by these measures. Small refinements below.'
-    : a.score >= 60 ? 'A decent base with a few clear things to work on.'
-    : 'Several measures are outside the usual ranges. Start with the top three fixes.';
+    (a.overall >= 80 ? 'A solid swing and shot by these measures.'
+      : a.overall >= 60 ? 'A decent base with a few clear things to work on.'
+      : 'Several measures are outside the usual ranges. Start with the top three fixes.') +
+    (hasShot ? ' The shot counts for 60% of the overall score and the swing for 40%.' : ' No shot result was available, so this is the swing alone. Add the strike or carry above for a shot score.');
   $('detection-text').textContent =
     `The golfer was tracked in ${Math.round(a.detectionRate * 100)}% of frames.` +
     (a.detectionRate < 0.8 ? ' Low tracking can make the numbers unreliable: try a clip with the whole body in frame and good light.' : '');
+
+  // Swing vs shot
+  const mm = a.mismatch;
+  $('mismatch').hidden = !mm;
+  if (mm) {
+    $('mismatch').innerHTML = `<h2>${mm.kind === 'swing-better' ? 'Good swing numbers, poor shot' : 'Better shot than the swing numbers'}</h2>
+      <p>${escapeHtml(mm.text)}</p>
+      ${mm.causes.length ? `<ul>${mm.causes.map((c) => `<li><strong>${escapeHtml(c.label)}.</strong> ${escapeHtml(c.text)}</li>`).join('')}</ul>` : ''}`;
+  }
+
+  renderShot(a);
 
   // Key frames
   $('keyframes').innerHTML = '';
@@ -229,7 +336,7 @@ function renderResults(a) {
     .map((src) => `<a href="${src.url}" target="_blank" rel="noopener">${escapeHtml(src.name)}</a>`).join('; ');
   $('metrics').innerHTML = a.metrics.map((m) => `
     <tr class="${m.scored ? m.status : 'info'}">
-      <td>${escapeHtml(m.label)}${m.estimate ? ' *' : ''}
+      <td>${escapeHtml(m.label)}${m.estimate ? ' *' : ''}${m.strike ? '<span class="tag">strike</span>' : ''}
         <div class="basis">${escapeHtml(m.basis)}${m.sources.length ? ` Source: ${sourceLinks(m)}.` : ''}</div></td>
       <td>${fmt(m, m.value)}</td>
       <td>${num(m, m.range[0])} to ${fmt(m, m.range[1])}</td>
@@ -240,6 +347,65 @@ function renderResults(a) {
   $('claude-output').hidden = true;
   $('claude-error').hidden = true;
   drawOverlay();
+}
+
+function metricRow(m) {
+  const num = (v) => v.toFixed(m.unit === '°' ? 1 : 0);
+  const val = m.display ?? `${num(m.value)} ${m.unit}`;
+  const target = m.range ? `${num(m.range[0])} to ${num(m.range[1])} ${m.unit}` : 'Solid';
+  const src = (m.sources ?? []).map((k) => SOURCES[k]).filter(Boolean)
+    .map((x) => `<a href="${x.url}" target="_blank" rel="noopener">${escapeHtml(x.name)}</a>`).join('; ');
+  return `<tr class="${m.scored ? m.status : 'info'}">
+    <td>${escapeHtml(m.label)}<div class="basis">${escapeHtml(m.basis ?? '')}${src ? ` Source: ${src}.` : ''}</div></td>
+    <td>${escapeHtml(val)}</td><td>${escapeHtml(target)}</td>
+    <td>${m.scored ? `<div class="meter"><div style="width:${m.score}%"></div></div>` : '<span class="hint">Not scored</span>'}</td></tr>`;
+}
+
+function renderShot(a) {
+  const { shot, ball } = a;
+  const t = ball.track;
+  const view = a.options.view;
+  let status;
+  if (!t) status = 'The ball could not be looked for in this clip.';
+  else if (!t.ball) status = 'No ball was found near your feet at address, so the shot is scored from what you entered only. Keep the ball in view and in focus.';
+  else if (t.stayed) status = 'The ball was found at address but did not move in the clip.';
+  else {
+    status = `Ball found at address and seen leaving at ${ball.track.leaveIndex >= 0 ? `${(a.series[a.phases.impact].t).toFixed(2)} s` : 'impact'}`;
+    status += a.phases.impactFromBall ? ', which also sets the exact impact frame for the swing timing.' : '.';
+    status += t.points.length ? ` Followed for ${t.points.length} frame${t.points.length > 1 ? 's' : ''}.` : ' Its flight was too fast to follow at this frame rate.';
+    if (view !== 'face-on') status += ' From down the line the ball flies away from the camera, so launch angle and speed can only be measured face-on.';
+    else if (!Number.isFinite(shot.ballSpeed)) status += ' Ball speed needs the ball in at least two frames: slow motion (120 or 240 fps) helps a lot.';
+  }
+  const rows = [...shot.notes.map((n) => `${escapeHtml(n)} `)];
+  $('ball-status').innerHTML = escapeHtml(status) + (rows.length ? `<br>${rows.join('')}` : '');
+  $('shot-metrics').innerHTML = shot.metrics.length ? shot.metrics.map(metricRow).join('')
+    : '<tr><td colspan="4" class="hint">Nothing to score yet. Pick the strike or enter the carry before analyzing, or film face-on with the ball in view.</td></tr>';
+  $('contact-tip').textContent = shot.contact && shot.contact !== 'solid' ? CONTACT_TIPS[shot.contact] : '';
+  renderFlight(shot);
+}
+
+function renderFlight(shot) {
+  const W = 720, H = 220, pad = 30;
+  const ref = shot.ref;
+  const you = shot.flight?.path;
+  const manualCarry = shot.carrySource === 'you' ? shot.carry : null;
+  const maxX = Math.max(ref.carry, ref.modelCarry, you ? shot.flight.carry : 0, manualCarry ?? 0) * 1.08;
+  const maxY = Math.max(ref.apex, you ? shot.flight.apex : 0) * 1.25 || 10;
+  const X = (x) => pad + (x / maxX) * (W - 2 * pad);
+  const Y = (y) => H - pad - (y / maxY) * (H - 2 * pad);
+  const line = (path) => path.map((p) => `${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join(' ');
+  const parts = [`<line class="ground" x1="${pad}" x2="${W - pad}" y1="${Y(0)}" y2="${Y(0)}" />`,
+    `<polyline class="ref" points="${line(ref.path)}" />`,
+    `<text x="${X(ref.modelCarry)}" y="${Y(0) + 16}" text-anchor="middle">${escapeHtml(ref.level.label)}: ${Math.round(ref.carry)} yd</text>`];
+  if (you) {
+    parts.push(`<polyline class="you" points="${line(you)}" />`,
+      `<text x="${X(shot.flight.carry)}" y="${Y(shot.flight.apex) - 6}" text-anchor="middle">You (estimated): ${Math.round(shot.flight.carry)} yd</text>`);
+  } else if (manualCarry) {
+    parts.push(`<circle cx="${X(manualCarry)}" cy="${Y(0)}" r="6" fill="var(--accent)" />`,
+      `<text x="${X(manualCarry)}" y="${Y(0) - 12}" text-anchor="middle">You: ${Math.round(manualCarry)} yd</text>`);
+  }
+  $('flight-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Ball flight compared with the reference">${parts.join('')}</svg>
+    <p class="hint">Dashed: modelled flight of a typical ${escapeHtml(ref.club.label.toLowerCase())} for ${escapeHtml(ref.level.label.replace(/^(Men|Women)/, (c) => c.toLowerCase()))}${ref.estimated ? ' (partly estimated, see the data library)' : ''}. ${you ? 'Solid: your shot flown with the launch angle and ball speed measured from the video, and spin assumed from the club.' : ''}</p>`;
 }
 
 function renderChart(a) {

@@ -32,6 +32,32 @@
               <label><input type="radio" name="handed" value="left" /> Left-handed</label>
             </fieldset>
             <fieldset>
+              <legend>Club</legend>
+              <select id="club"></select>
+              <label class="stack">Compare my shot with
+                <select id="level"></select>
+              </label>
+              <p class="hint">The club sets the ball-flight targets and the few swing targets that change by club. Swing positions are always compared with tour players.</p>
+            </fieldset>
+            <fieldset>
+              <legend>How did the shot go? (optional)</legend>
+              <div class="trim">
+                <label>Strike
+                  <select id="contact">
+                    <option value="">Not sure, read it from the video</option>
+                    <option value="solid">Solid</option>
+                    <option value="fat">Fat (chunked)</option>
+                    <option value="thin">Thin</option>
+                    <option value="topped">Topped</option>
+                    <option value="shank">Shank</option>
+                    <option value="whiff">Missed the ball</option>
+                  </select>
+                </label>
+                <label>Carry <input type="number" id="carry" min="0" max="400" step="1" placeholder="yards" /> yd</label>
+              </div>
+              <p class="hint">What you saw beats what the camera can see. A carry from a range target or launch monitor makes the shot score much more reliable.</p>
+            </fieldset>
+            <fieldset>
               <legend>Camera view</legend>
               <label><input type="radio" name="view" value="face-on" checked /> Face-on (camera facing the golfer)</label>
               <label><input type="radio" name="view" value="down-the-line" /> Down the line (camera behind, looking at the target)</label>
@@ -56,7 +82,7 @@
               </div>
               <p class="hint">Keep one swing in the window, ideally under 10 seconds. Analysis samples 30 frames a second.</p>
             </fieldset>
-            <button type="button" id="analyze" class="primary">Analyze swing</button>
+            <button type="button" id="analyze" class="primary">Analyze swing and shot</button>
             <div class="progress" id="progress" hidden>
               <div class="bar"><div id="progress-bar"></div></div>
               <span id="progress-text"></span>
@@ -70,10 +96,24 @@
         <div class="card score-card">
           <div class="score" id="score"><span id="score-value">0</span><small>/100</small></div>
           <div>
-            <h2>Swing score</h2>
+            <h2 id="score-title">Overall score</h2>
+            <p class="subscores"><span>Swing <strong id="swing-score">–</strong></span><span>Shot <strong id="shot-score">–</strong></span><span id="club-name"></span></p>
             <p id="score-text"></p>
             <p class="hint" id="detection-text"></p>
           </div>
+        </div>
+
+        <div class="card mismatch" id="mismatch" hidden></div>
+
+        <div class="card" id="shot-card">
+          <h2>The shot</h2>
+          <p class="hint" id="ball-status"></p>
+          <div id="flight-chart"></div>
+          <table class="metrics">
+            <thead><tr><th>Measure</th><th>You</th><th>Target</th><th>Score</th></tr></thead>
+            <tbody id="shot-metrics"></tbody>
+          </table>
+          <p id="contact-tip"></p>
         </div>
 
         <div class="card">
@@ -99,7 +139,7 @@
             <thead><tr><th>Measure</th><th>You</th><th>Target</th><th>Score</th></tr></thead>
             <tbody id="metrics"></tbody>
           </table>
-          <p class="hint">Target ranges come from published 3D measurements of tour and club golfers (sources under each measure). This app measures from one 2D video, so treat your numbers as estimates. Items marked * are the hardest to see from one camera and the least reliable.</p>
+          <p class="hint">Measures marked "strike" are your body at impact: they decide whether the club meets the ball or the ground first. Target ranges come from published 3D measurements of tour and club golfers (sources under each measure). This app measures from one 2D video, so treat your numbers as estimates. Items marked * are the hardest to see from one camera and the least reliable.</p>
         </div>
 
         <div class="card">

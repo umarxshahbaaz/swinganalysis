@@ -9,6 +9,8 @@
 // Every number this file produces comes from a single 2D video, so treat it
 // as an estimate. Rotation in particular relies on MediaPipe's depth guess.
 
+import { clubSwingTargets } from './clubs.js';
+
 export const LM = {
   NOSE: 0,
   L_SHOULDER: 11, R_SHOULDER: 12,
@@ -17,6 +19,8 @@ export const LM = {
   L_HIP: 23, R_HIP: 24,
   L_KNEE: 25, R_KNEE: 26,
   L_ANKLE: 27, R_ANKLE: 28,
+  L_HEEL: 29, R_HEEL: 30,
+  L_FOOT: 31, R_FOOT: 32,
 };
 
 // GUESS: average adult distance from mid-hip to mid-shoulder. Used only to
@@ -224,6 +228,10 @@ export const SOURCES = {
   chu2010: { name: 'Chu, Sell & Lephart 2010, 308 golfers, 3D motion capture', url: 'https://people.stfx.ca:443/smackenz/Courses/HK396/Handouts/Chu%202010%20The%20relationship%20between%20biomechanical%20variables%20and%20driving%20performance.pdf' },
   psuLinear: { name: 'Penn State Golf Teaching & Research Center, linear motions', url: 'https://golf.psu.edu/biomechanics-of-golf/biomechanical-assessment-of-3d-data/linear-motions' },
 };
+// Club and ball-flight sources live in clubs.js; merge them so every metric
+// can cite either.
+import { CLUB_SOURCES } from './clubs.js';
+for (const [k, v] of Object.entries(CLUB_SOURCES)) if (!SOURCES[k]) SOURCES[k] = v;
 
 /**
  * Metric definitions. `range` is the target range, `tol` how far outside it
@@ -263,6 +271,16 @@ export const METRICS = {
                      sources: [], basis: 'No published elbow-angle norm was found. A fairly straight lead arm is common coaching advice, so this counts for little in the score.' },
   handHeightTop:   { label: 'Hand height at top (above shoulders)', unit: 'cm', range: [5, 40], tol: 25, weight: 0, views: ['face-on', 'down-the-line'],
                      sources: [], basis: 'No published norm was found, so this is shown for information only and not scored.' },
+  // Strike: where the body is at impact. These are what separate a flushed
+  // shot from a chunked one with the same backswing.
+  pelvisSwayImpact:{ label: 'Hips toward target at impact', unit: 'cm', range: [7, 20], tol: 10, weight: 1.3, views: ['face-on'], strike: true,
+                     sources: ['sportsboxSway', 'sportsboxStrike'], basis: 'Tour pelvis is about 4.5 to 4.8 in (11 to 12 cm) toward the target at impact (men; women about 3.5 in).' },
+  swayGapImpact:   { label: 'Hips ahead of chest at impact', unit: 'cm', range: [10, 35], tol: 12, weight: 0.5, views: ['face-on'], strike: true,
+                     sources: ['sportsboxFacts', 'sportsboxStrike'], basis: 'Male tour pros have the pelvis more than 6.5 in (16 cm) ahead of the chest by impact, with the chest staying a little behind.' },
+  ballPosition:    { label: 'Ball position in stance', unit: '', range: [-0.15, 0.45], tol: 0.6, weight: 0.3, views: ['face-on'], strike: true, needsBall: true,
+                     sources: ['hackmotion'], basis: 'Fraction of half your stance, toward the target from the middle (0 = centre, 1 = lead foot). Instruction guideline, not measured tour data.' },
+  handsAheadImpact:{ label: 'Hands ahead of ball at impact', unit: 'cm', range: [0, 25], tol: 15, weight: 0.4, views: ['face-on'], strike: true, needsBall: true, irons: true,
+                     sources: ['sportsboxStrike', 'trackmanClassic'], basis: 'Every tour player in the Sportsbox data has the hands ahead of the ball (forward shaft lean) at impact with irons, and tour irons hit down on the ball (attack angle -3 to -5°).' },
 };
 
 /** Spine tilt from vertical, in degrees, from the image (hips -> shoulders). */
@@ -276,7 +294,7 @@ function spineTilt(s) {
  * options.view: 'face-on' | 'down-the-line'.
  * options.slowMotion: how many times slower than real time the clip plays (1 = real time).
  */
-export function computeMetrics(track, series, torso, phases, { handed = 'right', view = 'face-on', slowMotion = 1 } = {}) {
+export function computeMetrics(track, series, torso, phases, { handed = 'right', view = 'face-on', slowMotion = 1, club = null, ball = null } = {}) {
   const { address: A, top: T, impact: I } = phases;
   const cm = (v) => (v / torso) * TORSO_CM;
   const lead = handed === 'right'
@@ -339,11 +357,30 @@ export function computeMetrics(track, series, torso, phases, { handed = 'right',
   values.hipSwayTop = cm(Math.abs(around(T, (s) => s.hips.x) - around(A, (s) => s.hips.x)));
   values.handHeightTop = cm(around(T, (s) => s.shoulders.y - s.hands.y));
 
+  // Strike. Face-on, a right-hander's target is to the right of the frame
+  // (the golfer faces the camera, so their left side is on the right).
+  const toTarget = handed === 'right' ? 1 : -1;
+  const pelvisSway = toTarget * (around(I, (s) => s.hips.x) - around(A, (s) => s.hips.x));
+  const chestSway = toTarget * (around(I, (s) => s.shoulders.x) - around(A, (s) => s.shoulders.x));
+  values.pelvisSwayImpact = cm(pelvisSway);
+  values.swayGapImpact = cm(pelvisSway - chestSway);
+  if (ball) {
+    // ball = { x, y } in the same units as series (normalized y, x * aspect).
+    const ankles = (s) => mid(s.l[LM.L_ANKLE], s.l[LM.R_ANKLE]);
+    const halfStance = around(A, (s) => Math.abs(s.l[LM.L_ANKLE].x - s.l[LM.R_ANKLE].x) / 2);
+    if (halfStance > 0.02 * torso) values.ballPosition = (toTarget * (ball.x - around(A, (s) => ankles(s).x))) / halfStance;
+    values.handsAheadImpact = cm(toTarget * (around(I, (s) => s.hands.x) - ball.x));
+  }
+
+  const targets = club ? clubSwingTargets(club) : {};
+  const woods = club === 'driver' || /^\d?w$/.test(club ?? '');
   const metrics = [];
-  for (const [key, def] of Object.entries(METRICS)) {
-    if (!def.views.includes(view)) continue;
+  for (const [key, base] of Object.entries(METRICS)) {
+    if (!base.views.includes(view)) continue;
+    if (base.irons && (woods || !club)) continue;
     const value = values[key];
     if (!Number.isFinite(value)) continue;
+    const def = { ...base, ...(targets[key] ?? {}) };
     metrics.push({ key, ...def, value, score: metricScore(value, def), status: metricStatus(value, def), scored: def.weight > 0 });
   }
   return metrics;
@@ -371,16 +408,33 @@ export function swingScore(metrics) {
 }
 
 /** Run the whole pipeline on raw frames. */
-export function analyzeSwing(frames, { aspect = 1, handed = 'right', view = 'face-on', slowMotion = 1 } = {}) {
+export function analyzeSwing(frames, { aspect = 1, handed = 'right', view = 'face-on', slowMotion = 1, club = null } = {}) {
   const detected = frames.filter((f) => f.lm).length;
   const track = cleanTrack(frames);
   const { series, torso } = buildSeries(track, aspect);
   const phases = detectPhases(series);
-  const metrics = computeMetrics(track, series, torso, phases, { handed, view, slowMotion });
+  const metrics = computeMetrics(track, series, torso, phases, { handed, view, slowMotion, club });
   return {
     track, series, torso, phases, metrics,
     score: swingScore(metrics),
     detectionRate: detected / frames.length,
-    options: { handed, view, slowMotion },
+    options: { handed, view, slowMotion, club, aspect },
   };
+}
+
+/**
+ * Re-measure after the ball has been found: the exact impact frame (the
+ * frame before the ball left) replaces the hand-path guess when they are
+ * close, and the ball's spot adds ball position and hand position at
+ * impact. `ball` is { x, y } in normalized image coordinates, or null.
+ */
+export function remeasureWithBall(a, { impactIndex = null, ball = null } = {}) {
+  const phases = { ...a.phases };
+  if (impactIndex != null && impactIndex > phases.top && Math.abs(impactIndex - phases.impact) <= 5) {
+    phases.impact = impactIndex;
+    phases.impactFromBall = true;
+  }
+  const b = ball ? { x: ball.x * a.options.aspect, y: ball.y } : null;
+  const metrics = computeMetrics(a.track, a.series, a.torso, phases, { ...a.options, ball: b });
+  return { ...a, phases, metrics, score: swingScore(metrics) };
 }
