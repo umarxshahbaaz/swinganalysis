@@ -94,3 +94,16 @@ tr.low .meter div, tr.high .meter div { background: var(--fair); }
 select { font: inherit; padding: 6px 8px; border-radius: 6px; }
 .metrics .basis { color: var(--muted); font-size: 12px; margin-top: 3px; line-height: 1.4; }
 .metrics .basis a { color: var(--muted); }
+
+.stack { display: block; margin-top: 8px; }
+.stack select, #club { display: block; margin-top: 4px; max-width: 100%; }
+.subscores { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 6px; color: var(--muted); }
+.subscores strong { color: var(--ink); font-size: 18px; }
+.mismatch { border-color: var(--fair); }
+.mismatch h2 { color: var(--fair); }
+.tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--line); color: var(--muted); margin-left: 6px; vertical-align: middle; }
+#flight-chart svg { width: 100%; height: auto; }
+#flight-chart .ref { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 6 5; }
+#flight-chart .you { fill: none; stroke: var(--accent); stroke-width: 3; }
+#flight-chart .ground { stroke: var(--line); }
+#flight-chart text { fill: var(--muted); font-size: 12px; }

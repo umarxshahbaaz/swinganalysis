@@ -1,0 +1,15 @@
+key,source,url
+sportsboxTempo,"Sportsbox AI 3D Tour Database, tempo (MyGolfSpy, 2026)",https://mygolfspy.com/news-opinion/the-ideal-tempo-is-3-to-1-myth-or-fact-heres-what-tour-players-do/
+sportsboxSway,"Sportsbox AI 3D Tour Database, sway (MyGolfSpy, 2026)",https://mygolfspy.com/news-opinion/dont-sway-off-the-ball-myth-or-fact-heres-what-tour-players-do/
+sportsboxFacts,Sportsbox AI tour averages (Golf Digest),https://www.golfdigest.com/story/useful-golf-swingfacts-sportsbox-ai-graph
+myers2008,"Myers et al. 2008, 100 golfers, 3D motion capture",https://chs.uky.edu/sites/default/files/2023-12/Myers_2008_Role%20of%20upper%20torso%20and%20pelvis%20during%20golf%20swing.pdf
+chu2010,"Chu, Sell & Lephart 2010, 308 golfers, 3D motion capture",https://people.stfx.ca:443/smackenz/Courses/HK396/Handouts/Chu%202010%20The%20relationship%20between%20biomechanical%20variables%20and%20driving%20performance.pdf
+psuLinear,"Penn State Golf Teaching & Research Center, linear motions",https://golf.psu.edu/biomechanics-of-golf/biomechanical-assessment-of-3d-data/linear-motions
+trackman2023,"Trackman tour averages, 2023 PGA and LPGA Tour seasons (published May 2024)",https://www.trackman.com/blog/golf/introducing-updated-tour-averages
+trackmanClassic,"Trackman PGA and LPGA Tour averages (earlier edition: attack angle, peak height, landing angle)",https://support.trackmangolf.com/hc/en-us/article_attachments/7349801987483
+usga2019,R&A/USGA R22-01: launch conditions of male and female golfers of different skill levels (2019),https://usga.org/content/dam/usga/pdf/Equipment/R22-01%20Launch%20conditions%20of%20male%20and%20female%20golfers%20of%20different%20skill%20levels.pdf
+shotScopeWedges,Shot Scope wedge distances by handicap (MyGolfSpy),https://mygolfspy.com/news-opinion/wedge-distance-chart-whats-average-for-your-handicap/
+shotScopeIrons,Shot Scope iron distances by handicap (MyGolfSpy),https://mygolfspy.com/news-opinion/instruction/how-far-should-you-hit-each-iron-complete-iron-distance-chart-for-every-handicap/
+sportsboxStrike,Sportsbox AI: three musts for solid iron strikes (GOLF.com),https://golf.com/instruction/three-musts-solid-ball-striking-sportbox-ai-playsmart/
+trackmanLowPoint,"Trackman low point by skill level, 6-iron (GolfWRX, 2015)",https://golfwrx.com/326978/low-point-can-trackmans-newest-parameter-indicate-golfer-skill-level/
+hackmotion,HackMotion: driver swing vs iron swing (ball position),https://hackmotion.com/driver-swing-vs-iron-swing/

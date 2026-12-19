@@ -1,12 +1,18 @@
 # Swing Analysis
 
-A free, browser-based golf swing analyzer. Upload a swing video and it:
+A free, browser-based golf swing analyzer. Pick the club you hit, upload a swing video and it:
 
 1. **Tracks your body** in every frame with [MediaPipe Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker), running entirely in your browser. The video never leaves your computer.
 2. **Finds the key positions**: address, top of the backswing, impact and finish.
 3. **Measures the swing**: tempo, backswing and downswing time, shoulder and hip turn, X-factor, spine tilt and how much of it you keep into impact, head movement, hip sway, lead arm straightness and hand height at the top.
-4. **Scores it and writes coaching notes**, with the top three things to fix first and the four key frames with the tracked skeleton drawn on.
-5. **Optionally asks Claude** for a coach's review of the metrics and key frames, using your own Anthropic API key.
+4. **Measures the strike**: where your hips, chest and hands are at impact, and where the ball sits in your stance. These decide whether the club meets the ball or the ground first.
+5. **Tracks the ball**: finds it at address, sees the frame it leaves (which pins down impact exactly) and follows it. Filmed face-on, it measures launch angle and ball speed and flies the shot in a ball-flight model.
+6. **Scores the shot against the club** you chose, using Trackman tour averages for every club or launch data for your handicap group. You can also enter the strike (solid, fat, thin...) and carry yourself, which always wins over the camera.
+7. **Explains a gap** between a good swing score and a bad shot, pointing at the strike measure most likely to blame.
+8. **Writes coaching notes**, with the top three things to fix first and the four key frames with the tracked skeleton and ball drawn on.
+9. **Optionally asks Claude** for a coach's review of the metrics and key frames, using your own Anthropic API key.
+
+The overall score is 60% shot and 40% swing when there's a shot result, so a chunked shot can't hide behind a pretty backswing.
 
 ## Run it
 
@@ -25,11 +31,12 @@ To build a static site you can host anywhere (GitHub Pages, Netlify, any web ser
 npm run build   # output in dist/
 ```
 
-Run the tests with `npm test`.
+Run the tests with `npm test`. To run the real app on a set of clips and print what it measured (handy for checking scores against what the ball did), see `scripts/check-clips.mjs`.
 
 ## Filming tips
 
-- **Face-on** (camera facing you, level with your hands) is best for tempo, rotation, head movement and hip sway.
+- **Face-on** (camera facing you, level with your hands) is best for tempo, rotation, head movement, hip sway, the strike measures and the ball's launch.
+- **Keep the ball in view** and the clip running until a second after impact. Slow motion (120 or 240 fps) lets the app measure ball speed.
 - **Down the line** (camera behind you, pointing at the target) is best for posture and spine angle. Rotation is not scored from this view because one camera can't see it reliably.
 - Keep your whole body in frame, use good light, and keep the camera still (a tripod or a phone propped up).
 - Trim the window to one swing. If the clip is slow motion, pick the matching speed so the times come out in real seconds.
@@ -39,12 +46,18 @@ Run the tests with `npm test`.
 | File | What it does |
 | --- | --- |
 | `src/pose.js` | Loads MediaPipe and steps through the video at 30 frames a second, collecting 33 body landmarks per frame. |
+| `src/clubs.js` | The club library: tour ball flight for 16 clubs, 10 comparison levels (PGA, LPGA and handicap groups) and the swing targets that change by club. |
+| `src/flight.js` | Ball-flight model (drag and lift), fitted to Trackman tour averages. |
+| `src/ball.js` | Finds and follows the ball in grayscale frames. Pure JavaScript, unit tested in Node. |
+| `src/shot.js` | Turns the tracked ball and your input into a shot score, guesses the strike from the launch, and explains swing vs shot gaps. |
 | `src/analysis.js` | Fills tracking gaps, smooths the track, finds the swing positions from the hand path, and computes the metrics and score. Pure JavaScript, so it is unit tested in Node. |
 | `src/coaching.js` | Turns metrics outside their target range into plain coaching notes, ranked by how much they cost the score. |
 | `src/claude.js` | Optional Claude review (model `claude-opus-5-5`). Sends the metrics and four key frames, not the video. |
 | `src/main.js` | The page: upload, options, progress, skeleton overlay, key frames, hand path chart, notes and metrics table. |
 
 ### Where the targets come from, and what is still an estimate
+
+The club and ball-flight data, what is and isn't published about pro swings by club, and the flight model's accuracy are in [docs/data-library.md](docs/data-library.md), with the tables as CSV files in [data/](data/).
 
 Each metric's target range comes from published 3D measurements of tour players and club golfers: the Sportsbox AI tour database, Myers et al. (2008), Chu, Sell & Lephart (2010) and Penn State's golf research centre. [docs/metrics.md](docs/metrics.md) lists every range, the data behind it and links to the sources. The app also shows the source under each measure.
 
