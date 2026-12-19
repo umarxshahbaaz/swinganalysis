@@ -92,3 +92,7 @@ tr.low .meter div, tr.high .meter div { background: var(--fair); }
 .claude-row input { flex: 1; min-width: 220px; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
 .claude-output { margin-top: 14px; line-height: 1.5; border-top: 1px solid var(--line); padding-top: 6px; }
 select { font: inherit; padding: 6px 8px; border-radius: 6px; }
+
+.tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+.tabs a { padding: 6px 12px; border-radius: 999px; color: var(--muted); text-decoration: none; border: 1px solid var(--line); font-size: 14px; }
+.tabs a[aria-current='page'] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
