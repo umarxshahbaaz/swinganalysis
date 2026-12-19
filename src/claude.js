@@ -30,7 +30,8 @@ export async function askClaude({ apiKey, analysis, keyFrames }) {
     metric: m.label,
     value: `${m.value.toFixed(m.unit === 's' || m.unit === ': 1' ? 2 : 1)}${m.unit === ': 1' ? ' : 1' : ' ' + m.unit}`,
     target: `${m.range[0]} to ${m.range[1]} ${m.unit === ': 1' ? '' : m.unit}`.trim(),
-    status: m.status,
+    status: m.scored ? m.status : 'not scored',
+    targetBasis: m.basis,
     ...(m.estimate ? { reliability: 'rough estimate' } : {}),
   }));
 

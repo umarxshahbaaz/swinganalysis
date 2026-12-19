@@ -44,15 +44,17 @@ Run the tests with `npm test`.
 | `src/claude.js` | Optional Claude review (model `claude-opus-5-5`). Sends the metrics and four key frames, not the video. |
 | `src/main.js` | The page: upload, options, progress, skeleton overlay, key frames, hand path chart, notes and metrics table. |
 
-### Things that are estimates or guesses
+### Where the targets come from, and what is still an estimate
 
-Everything comes from a single 2D video, so treat the numbers as a guide rather than a launch monitor.
+Each metric's target range comes from published 3D measurements of tour players and club golfers: the Sportsbox AI tour database, Myers et al. (2008), Chu, Sell & Lephart (2010) and Penn State's golf research centre. [docs/metrics.md](docs/metrics.md) lists every range, the data behind it and links to the sources. The app also shows the source under each measure.
 
-- **Target ranges** in `METRICS` (`src/analysis.js`) are broad, amateur-friendly numbers from common coaching guidance, not a validated data set. Tune them as you learn what works for you.
-- **Swing positions** are found from the hand path: impact is the lowest hand point near the fastest hand speed, the top is the highest point before it. Practice swings or several swings in one clip will confuse it, so trim to one swing.
-- **Rotation** (shoulder turn, hip turn, X-factor) is the least reliable figure. It is estimated from MediaPipe's depth guess and from how wide the shoulders and hips look in the frame, and is only scored face-on.
+- **Same video, same result.** Each frame is analyzed on its own (MediaPipe IMAGE mode) at fixed, rounded frame times, so re-running a clip with the same settings gives the same numbers. The optional Claude review is written fresh each time, so its wording will vary.
+- **One camera, so estimates.** The published ranges were measured in labs with 3D systems. This app measures from a single 2D video, so treat your numbers as a guide.
+- **Rotation** (shoulder turn, hip turn, X-factor) is the hardest to see from one camera. It is estimated from MediaPipe's depth guess and from how wide the shoulders and hips look, and is only scored face-on.
+- **No published norm** was found for lead arm straightness (it counts for little) or hand height at the top (shown, not scored).
+- **Swing positions** are found from the hand path, so trim the clip to one swing.
 - **Centimetre figures** assume a torso (hips to shoulders) of about 50 cm.
-- **The score** is a weighted average of per-metric scores (100 inside the target range, falling to 0 some way outside it).
+- **The score** is a weighted average of per-metric scores: 100 inside the target range, falling to 0 some way outside it.
 
 ### The Claude review
 

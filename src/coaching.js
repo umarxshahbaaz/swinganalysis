@@ -5,7 +5,7 @@ const TIPS = {
   tempoRatio: {
     low: 'Your backswing is quick compared with your downswing. Let the club swing to the top on a smooth count of "one-two-three", then start down on "four".',
     high: 'Your backswing is slow compared with your downswing, or the transition is drawn out. Keep the backswing flowing and let the downswing start without a pause.',
-    ok: 'Your tempo ratio is close to the roughly 3:1 rhythm many good players share.',
+    ok: 'Your tempo is in the range tour players use: their backswing typically takes about three to four times as long as their downswing.',
   },
   backswingTime: {
     low: 'The backswing is rushed. A slightly slower takeaway gives you time to set the club at the top.',
@@ -75,7 +75,7 @@ export function coachingNotes(metrics) {
   const fixes = [];
   for (const m of metrics) {
     const tip = TIPS[m.key]?.[m.status];
-    if (!tip) continue;
+    if (!tip || m.weight === 0) continue; // unscored, information only
     const item = { key: m.key, label: m.label, text: tip, score: m.score, priority: (100 - m.score) * m.weight };
     (m.status === 'ok' ? strengths : fixes).push(item);
   }

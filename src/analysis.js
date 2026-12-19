@@ -213,26 +213,56 @@ export function detectPhases(series) {
 // ---------------------------------------------------------------- metrics
 
 /**
+ * Published reference data the target ranges come from. Full notes are in
+ * docs/metrics.md.
+ */
+export const SOURCES = {
+  sportsboxTempo: { name: 'Sportsbox AI 3D Tour Database, tempo (MyGolfSpy, 2026)', url: 'https://mygolfspy.com/news-opinion/the-ideal-tempo-is-3-to-1-myth-or-fact-heres-what-tour-players-do/' },
+  sportsboxSway: { name: 'Sportsbox AI 3D Tour Database, sway (MyGolfSpy, 2026)', url: 'https://mygolfspy.com/news-opinion/dont-sway-off-the-ball-myth-or-fact-heres-what-tour-players-do/' },
+  sportsboxFacts: { name: 'Sportsbox AI tour averages (Golf Digest)', url: 'https://www.golfdigest.com/story/useful-golf-swingfacts-sportsbox-ai-graph' },
+  myers2008: { name: 'Myers et al. 2008, 100 golfers, 3D motion capture', url: 'https://chs.uky.edu/sites/default/files/2023-12/Myers_2008_Role%20of%20upper%20torso%20and%20pelvis%20during%20golf%20swing.pdf' },
+  chu2010: { name: 'Chu, Sell & Lephart 2010, 308 golfers, 3D motion capture', url: 'https://people.stfx.ca:443/smackenz/Courses/HK396/Handouts/Chu%202010%20The%20relationship%20between%20biomechanical%20variables%20and%20driving%20performance.pdf' },
+  psuLinear: { name: 'Penn State Golf Teaching & Research Center, linear motions', url: 'https://golf.psu.edu/biomechanics-of-golf/biomechanical-assessment-of-3d-data/linear-motions' },
+};
+
+/**
  * Metric definitions. `range` is the target range, `tol` how far outside it
- * the score drops to zero, `views` which camera angles it is valid for.
+ * the score drops to zero, `views` which camera angles it is valid for,
+ * `sources` the reference data behind the range, `basis` a one-line note.
  *
- * GUESS: target ranges are broad amateur-friendly numbers drawn from common
- * coaching guidance, not from a validated data set. Tune them as you learn.
+ * Ranges are set to roughly one standard deviation around tour or skilled
+ * amateur averages measured with 3D systems, widened a little where this
+ * app's single 2D camera measures less precisely. A weight of 0 means the
+ * metric is shown for information but not scored, because no published
+ * norm was found for it.
  */
 export const METRICS = {
-  tempoRatio:      { label: 'Tempo (backswing : downswing)', unit: ': 1', range: [2.5, 3.5], tol: 1.5, weight: 1.5, views: ['face-on', 'down-the-line'] },
-  backswingTime:   { label: 'Backswing time', unit: 's', range: [0.65, 1.1], tol: 0.5, weight: 0.5, views: ['face-on', 'down-the-line'] },
-  downswingTime:   { label: 'Downswing time', unit: 's', range: [0.2, 0.4], tol: 0.2, weight: 0.5, views: ['face-on', 'down-the-line'] },
-  shoulderTurn:    { label: 'Shoulder turn at top', unit: '°', range: [80, 105], tol: 35, weight: 0.6, views: ['face-on'], estimate: true },
-  hipTurn:         { label: 'Hip turn at top', unit: '°', range: [35, 55], tol: 25, weight: 0.4, views: ['face-on'], estimate: true },
-  xFactor:         { label: 'X-factor (shoulders minus hips)', unit: '°', range: [30, 60], tol: 25, weight: 0.4, views: ['face-on'], estimate: true },
-  spineTiltAddress:{ label: 'Spine tilt at address', unit: '°', range: [30, 45], tol: 15, weight: 0.8, views: ['down-the-line'] },
-  spineChange:     { label: 'Spine angle lost by impact', unit: '°', range: [-5, 6], tol: 10, weight: 1.2, views: ['down-the-line'] },
-  headLateralTop:  { label: 'Head shift at top (across the frame)', unit: 'cm', range: [0, 8], tol: 12, weight: 1.0, views: ['face-on', 'down-the-line'] },
-  headDropImpact:  { label: 'Head height change at impact', unit: 'cm', range: [-6, 4], tol: 8, weight: 0.8, views: ['face-on', 'down-the-line'] },
-  hipSwayTop:      { label: 'Hip sway at top', unit: 'cm', range: [0, 8], tol: 12, weight: 0.8, views: ['face-on'] },
-  leadArmTop:      { label: 'Lead arm straightness at top', unit: '°', range: [160, 180], tol: 35, weight: 0.8, views: ['face-on', 'down-the-line'], estimate: true },
-  handHeightTop:   { label: 'Hand height at top (above shoulders)', unit: 'cm', range: [5, 40], tol: 25, weight: 0.4, views: ['face-on', 'down-the-line'] },
+  tempoRatio:      { label: 'Tempo (backswing : downswing)', unit: ': 1', range: [2.7, 4.8], tol: 1.5, weight: 1.5, views: ['face-on', 'down-the-line'],
+                     sources: ['sportsboxTempo'], basis: 'Tour players average about 3.7 to 3.9 : 1; two thirds of men with a driver fall between 2.7 and 5.1.' },
+  backswingTime:   { label: 'Backswing time', unit: 's', range: [0.7, 1.15], tol: 0.5, weight: 0.5, views: ['face-on', 'down-the-line'],
+                     sources: ['sportsboxTempo'], basis: 'Tour average about 0.87 s for men with a driver and about 1 s overall.' },
+  downswingTime:   { label: 'Downswing time', unit: 's', range: [0.22, 0.36], tol: 0.2, weight: 0.5, views: ['face-on', 'down-the-line'],
+                     sources: ['sportsboxTempo', 'chu2010'], basis: 'Tour average 0.23 to 0.25 s; 308 club golfers averaged 0.30 ± 0.06 s.' },
+  shoulderTurn:    { label: 'Shoulder turn at top', unit: '°', range: [84, 112], tol: 30, weight: 0.6, views: ['face-on'], estimate: true,
+                     sources: ['sportsboxFacts', 'myers2008', 'chu2010'], basis: 'Tour chest turn about 98° (men) to 102° (women); club golfers 94 to 104°, SD about 14°.' },
+  hipTurn:         { label: 'Hip turn at top', unit: '°', range: [35, 60], tol: 25, weight: 0.4, views: ['face-on'], estimate: true,
+                     sources: ['sportsboxFacts', 'myers2008', 'chu2010'], basis: 'Tour pelvis turn about 40°; club golfers 45 to 50°, SD about 12°.' },
+  xFactor:         { label: 'X-factor (shoulders minus hips)', unit: '°', range: [38, 61], tol: 25, weight: 0.4, views: ['face-on'], estimate: true,
+                     sources: ['myers2008', 'chu2010'], basis: 'Club golfers average 44 to 49°; the fastest ball-speed group averaged 59°.' },
+  spineTiltAddress:{ label: 'Spine tilt at address', unit: '°', range: [22, 38], tol: 15, weight: 0.8, views: ['down-the-line'],
+                     sources: ['sportsboxFacts', 'chu2010'], basis: 'Tour chest forward bend about 30° at setup; club golfers about 22 ± 7° of trunk tilt.' },
+  spineChange:     { label: 'Spine angle lost by impact', unit: '°', range: [-5, 5], tol: 10, weight: 1.2, views: ['down-the-line'],
+                     sources: ['sportsboxFacts', 'chu2010'], basis: 'Tour forward bend is about the same at setup and impact (about 30° both); club golfers 22.0° at top vs 22.6° at impact.' },
+  headLateralTop:  { label: 'Head shift at top (across the frame)', unit: 'cm', range: [0, 7], tol: 10, weight: 1.0, views: ['face-on', 'down-the-line'],
+                     sources: ['sportsboxSway', 'psuLinear'], basis: 'No head data was found; upper body (chest) sways 1.3 to 2.5 in (3 to 6 cm) away at most for tour players, so a few cm of head movement is normal.' },
+  headDropImpact:  { label: 'Head height change at impact', unit: 'cm', range: [-4, 5], tol: 8, weight: 0.8, views: ['face-on', 'down-the-line'],
+                     sources: ['psuLinear', 'sportsboxFacts'], basis: 'Torso height at impact is typically 1 in lower to 2 in higher than at address; tour chest rises about 1 in through impact.' },
+  hipSwayTop:      { label: 'Hip sway at top', unit: 'cm', range: [0, 5], tol: 8, weight: 0.8, views: ['face-on'],
+                     sources: ['sportsboxSway', 'psuLinear'], basis: 'Tour pelvis is within about -1.7 to +0.5 in (4 cm) of address at the top; about 2 in (5 cm) at the deepest point.' },
+  leadArmTop:      { label: 'Lead arm straightness at top', unit: '°', range: [150, 180], tol: 35, weight: 0.4, views: ['face-on', 'down-the-line'], estimate: true,
+                     sources: [], basis: 'No published elbow-angle norm was found. A fairly straight lead arm is common coaching advice, so this counts for little in the score.' },
+  handHeightTop:   { label: 'Hand height at top (above shoulders)', unit: 'cm', range: [5, 40], tol: 25, weight: 0, views: ['face-on', 'down-the-line'],
+                     sources: [], basis: 'No published norm was found, so this is shown for information only and not scored.' },
 };
 
 /** Spine tilt from vertical, in degrees, from the image (hips -> shoulders). */
@@ -253,6 +283,9 @@ export function computeMetrics(track, series, torso, phases, { handed = 'right',
     ? { shoulder: LM.L_SHOULDER, elbow: LM.L_ELBOW, wrist: LM.L_WRIST }
     : { shoulder: LM.R_SHOULDER, elbow: LM.R_ELBOW, wrist: LM.R_WRIST };
   const values = {};
+  // Read single-frame measures as the median over 5 frames around the
+  // position, so one noisy frame can't swing the result.
+  const around = (i, f) => median([-2, -1, 0, 1, 2].map((d) => series[Math.min(series.length - 1, Math.max(0, i + d))]).map(f));
 
   const tA = series[A].t, tT = series[T].t, tI = series[I].t;
   // A slow-motion clip stretches time; divide to get real seconds.
@@ -294,24 +327,24 @@ export function computeMetrics(track, series, torso, phases, { handed = 'right',
   values.hipTurn = turn(LM.L_HIP, LM.R_HIP);
   values.xFactor = values.shoulderTurn - values.hipTurn;
 
-  const wT = track[T].world;
-  if (wT) values.leadArmTop = jointAngle(wT[lead.shoulder], wT[lead.elbow], wT[lead.wrist]);
+  const armAt = (i) => { const w = track[i]?.world; return w ? jointAngle(w[lead.shoulder], w[lead.elbow], w[lead.wrist]) : NaN; };
+  values.leadArmTop = median([-2, -1, 0, 1, 2].map((d) => armAt(Math.min(track.length - 1, Math.max(0, T + d)))));
 
-  values.spineTiltAddress = spineTilt(series[A]);
-  values.spineChange = values.spineTiltAddress - spineTilt(series[I]);
+  values.spineTiltAddress = around(A, spineTilt);
+  values.spineChange = values.spineTiltAddress - around(I, spineTilt);
 
-  values.headLateralTop = cm(Math.abs(series[T].nose.x - series[A].nose.x));
+  values.headLateralTop = cm(Math.abs(around(T, (s) => s.nose.x) - around(A, (s) => s.nose.x)));
   // Positive = head moved up (image y shrinks), negative = dipped.
-  values.headDropImpact = cm(series[A].nose.y - series[I].nose.y);
-  values.hipSwayTop = cm(Math.abs(series[T].hips.x - series[A].hips.x));
-  values.handHeightTop = cm(series[T].shoulders.y - series[T].hands.y);
+  values.headDropImpact = cm(around(A, (s) => s.nose.y) - around(I, (s) => s.nose.y));
+  values.hipSwayTop = cm(Math.abs(around(T, (s) => s.hips.x) - around(A, (s) => s.hips.x)));
+  values.handHeightTop = cm(around(T, (s) => s.shoulders.y - s.hands.y));
 
   const metrics = [];
   for (const [key, def] of Object.entries(METRICS)) {
     if (!def.views.includes(view)) continue;
     const value = values[key];
     if (!Number.isFinite(value)) continue;
-    metrics.push({ key, ...def, value, score: metricScore(value, def), status: metricStatus(value, def) });
+    metrics.push({ key, ...def, value, score: metricScore(value, def), status: metricStatus(value, def), scored: def.weight > 0 });
   }
   return metrics;
 }

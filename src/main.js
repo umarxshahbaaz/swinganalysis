@@ -1,4 +1,4 @@
-import { analyzeSwing } from './analysis.js';
+import { analyzeSwing, SOURCES } from './analysis.js';
 import { coachingNotes } from './coaching.js';
 import { trackVideo, loadLandmarker, POSE_CONNECTIONS } from './pose.js';
 import { renderMarkdown } from './markdown.js';
@@ -19,6 +19,7 @@ function loadFile(file) {
   }
   if (videoUrl) URL.revokeObjectURL(videoUrl);
   videoUrl = URL.createObjectURL(file);
+  $('analyze').disabled = true; // until the video's length is known
   video.src = videoUrl;
   video.controls = true;
   $('drop-text').innerHTML = `<strong>${escapeHtml(file.name)}</strong> · choose another`;
@@ -44,6 +45,7 @@ video.addEventListener('loadedmetadata', () => {
   $('start').value = '0';
   $('end').value = Math.min(video.duration, 10).toFixed(1);
   $('start').max = $('end').max = video.duration.toFixed(1);
+  $('analyze').disabled = false;
   sizeOverlay();
 });
 $('set-start').addEventListener('click', () => ($('start').value = video.currentTime.toFixed(1)));
@@ -223,12 +225,15 @@ function renderResults(a) {
   // Metrics table
   const num = (m, v) => v.toFixed(m.unit === ': 1' ? 1 : m.unit === 's' ? 2 : Math.abs(v) < 10 && v % 1 ? 1 : 0);
   const fmt = (m, v) => (m.unit === ': 1' ? `${num(m, v)} : 1` : `${num(m, v)} ${m.unit}`);
+  const sourceLinks = (m) => m.sources.map((k) => SOURCES[k])
+    .map((src) => `<a href="${src.url}" target="_blank" rel="noopener">${escapeHtml(src.name)}</a>`).join('; ');
   $('metrics').innerHTML = a.metrics.map((m) => `
-    <tr class="${m.status}">
-      <td>${escapeHtml(m.label)}${m.estimate ? ' *' : ''}</td>
+    <tr class="${m.scored ? m.status : 'info'}">
+      <td>${escapeHtml(m.label)}${m.estimate ? ' *' : ''}
+        <div class="basis">${escapeHtml(m.basis)}${m.sources.length ? ` Source: ${sourceLinks(m)}.` : ''}</div></td>
       <td>${fmt(m, m.value)}</td>
       <td>${num(m, m.range[0])} to ${fmt(m, m.range[1])}</td>
-      <td><div class="meter"><div style="width:${m.score}%"></div></div></td>
+      <td>${m.scored ? `<div class="meter"><div style="width:${m.score}%"></div></div>` : '<span class="hint">Not scored</span>'}</td>
     </tr>`).join('');
 
   $('api-key').value = getSavedKey();
