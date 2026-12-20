@@ -1,6 +1,6 @@
 import { analyzeSwing, remeasureWithBall, SOURCES } from './analysis.js';
 import { coachingNotes } from './coaching.js';
-import { trackVideo, grabGrayFrames, loadLandmarker, POSE_CONNECTIONS } from './pose.js';
+import { trackVideo, grabGrayFrames, loadLandmarker, detectFrameRate, POSE_CONNECTIONS } from './pose.js';
 import { renderMarkdown } from './markdown.js';
 import { CLUBS, LEVELS, CLUB_BY_ID } from './clubs.js';
 import { trackBall } from './ball.js';
@@ -90,11 +90,12 @@ $('analyze').addEventListener('click', async () => {
   setProgress(0, 'Loading the pose model…');
   try {
     await loadLandmarker();
+    // Sample every frame the video has, up to 60 a second: a tour downswing
+    // is only about 0.25 s, so fewer frames can't time it, and asking for
+    // more than the video has reads frames twice, which skews the timing.
+    const nativeFps = await detectFrameRate(video, { from: start });
     const frames = await trackVideo(video, {
-      // Real-time clips are sampled at 60 a second: a tour downswing is only
-      // about 0.25 s, so 30 leaves too few frames to time it. Slow motion
-      // already spreads the swing over many more frames.
-      start, end, fps: slowMotion > 1 ? 30 : 60,
+      start, end, fps: Math.min(60, nativeFps),
       onProgress: (p) => setProgress(p * 0.85, `Tracking your body: ${Math.round(p * 100)}%`),
     });
     setProgress(0.85, 'Measuring the swing…');
@@ -105,6 +106,7 @@ $('analyze').addEventListener('click', async () => {
     a = remeasureWithBall(a, { impactIndex: ball.impactIndex });
     const shot = evaluateShot({ clubId: club, levelId: level, launch, manual });
     a.ball = ball;
+    a.sampleFps = Math.min(60, nativeFps);
     a.shot = shot;
     a.overall = overallScore(a.score, shot.score);
     a.mismatch = explainMismatch(a.score, shot, a.metrics);

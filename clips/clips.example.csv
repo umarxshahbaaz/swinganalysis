@@ -1,0 +1,8 @@
+# Copy to clips.csv, put the videos in this folder, then: npm run check-clips -- clips/
+# group: pro or mine. slowmo: how many times slower than real life the clip plays (1, 2, 4 or 8).
+# Compare like with like: same view, and if you can, the same club.
+file,group,view,slowmo,club,handed,start,end,contact,carry
+pro-faceon-1.mp4,pro,face-on,1,7i,right,,,,
+pro-dtl-1.mp4,pro,down-the-line,4,driver,right,0.5,4.0,,
+my-faceon-1.mov,mine,face-on,1,7i,right,,,fat,120
+my-dtl-1.mov,mine,down-the-line,1,driver,right,,,solid,

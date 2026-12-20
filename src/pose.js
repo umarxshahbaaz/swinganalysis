@@ -60,6 +60,43 @@ function seek(video, t) {
 }
 
 /**
+ * The video's own frame rate, from the timestamps of frames it presents
+ * while playing muted for a moment. Sampling at this rate means no frame is
+ * read twice (which skews the swing timing) and none is skipped. Falls back
+ * to 30 where the browser can't report frames.
+ */
+export async function detectFrameRate(video, { from = 0 } = {}) {
+  if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return 30;
+  const wasMuted = video.muted;
+  const times = [];
+  try {
+    video.muted = true;
+    await seek(video, from);
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 1500);
+      const onFrame = (_, meta) => {
+        times.push(meta.mediaTime);
+        if (times.length >= 12) { clearTimeout(timer); resolve(); } else video.requestVideoFrameCallback(onFrame);
+      };
+      video.requestVideoFrameCallback(onFrame);
+      video.play().catch(() => { clearTimeout(timer); resolve(); });
+    });
+  } finally {
+    video.pause();
+    video.muted = wasMuted;
+  }
+  const gaps = times.slice(1).map((t, i) => t - times[i]).filter((d) => d > 0.002).sort((a, b) => a - b);
+  if (gaps.length < 3) return 30;
+  // The smallest steady gap is one frame (playback can drop frames, never add them).
+  const frame = gaps[Math.floor(gaps.length * 0.25)];
+  const fps = 1 / frame;
+  // Snap to the usual rates (29.97 -> 30 and so on).
+  const common = [24, 25, 30, 48, 50, 60, 90, 100, 120, 240];
+  const near = common.reduce((a, b) => (Math.abs(b - fps) < Math.abs(a - fps) ? b : a));
+  return Math.abs(near - fps) / near < 0.05 ? near : Math.round(fps);
+}
+
+/**
  * Steps through [start, end] of the video at `fps` and runs pose detection
  * on each frame. Calls onProgress(fraction) as it goes.
  * Returns [{ t, lm, world }] with lm/world null where no pose was found.

@@ -31,7 +31,21 @@ To build a static site you can host anywhere (GitHub Pages, Netlify, any web ser
 npm run build   # output in dist/
 ```
 
-Run the tests with `npm test`. To run the real app on a set of clips and print what it measured (handy for checking scores against what the ball did), see `scripts/check-clips.mjs`.
+Run the tests with `npm test`.
+
+### Check the scoring on your own clips
+
+This runs the real app in a headless browser on a set of clips and checks the one thing that matters: do tour swings score above yours? If they don't, it names the feature that puts them in the wrong order.
+
+1. Put the videos in `clips/` (any format; anything but WebM is converted with [ffmpeg](https://ffmpeg.org), which you need installed).
+2. Copy `clips/clips.example.csv` to `clips/clips.csv` and add one row per video. Mark tour swings `pro` and yours `mine`, and set `view` and `slowmo` (how many times slower than real life the clip plays) for each.
+3. Run:
+
+```bash
+npm run check-clips -- clips/
+```
+
+It prints the ranking for each camera view and writes `clips/results.csv` with one row per clip: the score, each feature's value and score, and warnings. A downswing that comes out far from 0.2 to 0.45 s means that clip's `slowmo` is wrong. It needs Playwright (`npm i -D playwright && npx playwright install chromium`) and takes one to three minutes per clip. Compare like with like: the same view and, if you can, the same club.
 
 ## Filming tips
 
@@ -45,7 +59,7 @@ Run the tests with `npm test`. To run the real app on a set of clips and print w
 
 | File | What it does |
 | --- | --- |
-| `src/pose.js` | Loads MediaPipe and steps through the video (60 frames a second for real-time clips, 30 per clip second for slow motion), collecting 33 body landmarks per frame. |
+| `src/pose.js` | Loads MediaPipe, reads the video's own frame rate and steps through every frame (up to 60 a second), collecting 33 body landmarks per frame. |
 | `src/clubs.js` | The club library: tour ball flight for 16 clubs, 10 comparison levels (PGA, LPGA and handicap groups) and the swing targets that change by club. |
 | `src/flight.js` | Ball-flight model (drag and lift), fitted to Trackman tour averages. |
 | `src/ball.js` | Finds and follows the ball in grayscale frames. Pure JavaScript, unit tested in Node. |

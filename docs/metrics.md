@@ -68,7 +68,9 @@ and 5. Film both ways to cover all five.
   hand frames. Impact is when the hands come back down to just above their
   address height, or halfway between frames where the ball is seen leaving.
   The takeaway starts where the hands' path, speeding up from rest, meets
-  zero. Real-time clips are sampled at 60 frames a second. On a synthetic tour
+  zero. Every frame the video has is read, up to 60 a second. Reading more
+  than the video has would read frames twice, which made the same clip give
+  a different tempo depending on the slow-motion setting. On a synthetic tour
   swing this measures tempo within 7% at 60 fps and 1% at 240 fps.
 - **The shot counts only when you enter it.** Strike and carry you enter make
   up 60% of the overall score. What the video estimates (strike guessed from
@@ -121,7 +123,7 @@ and 5. Film both ways to cover all five.
 
 The test that matters is ranking: tour swings should score above club
 golfers'. `tests/analysis.test.mjs` checks this on synthetic swings. To check
-it on real clips, run `scripts/check-clips.mjs` (see the README) on a set that
+it on real clips, run `npm run check-clips -- clips/` (see the README) on a set that
 mixes tour and club swings filmed the same way. Tour clips should come out on
 top, and a feature that reorders them is the one to look at. Use real-time
 60 fps or slow motion with the matching setting, and film each view
