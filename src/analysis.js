@@ -122,6 +122,32 @@ export function cleanTrack(frames, { window = 3 } = {}) {
 }
 
 /**
+ * Drop repeated frames. A screen recording runs at 60 fps whatever the
+ * video in it was (often 24 or 30), so many frames repeat the one before;
+ * read as new frames, they stretch the swing timing. A repeat changes
+ * little while a frame next to it (within 2, since 24 in 60 puts two
+ * repeats in a row) changes much more: on real screen recordings, repeats
+ * measured 0.02 to 0.98 grey levels and the new frames beside them 2 to 11.
+ * So a frame is a repeat if it changed by under 1 and a near frame changed
+ * over 4 times as much. A real camera's frames change smoothly, so this is
+ * only applied when at least 20% of a clip's frames fit the pattern: on
+ * three real phone clips, none did; on three screen recordings, 46 to 59%.
+ * `frames[i].change` is the mean grey-level change from the frame before
+ * (from trackVideo); frames without it are kept.
+ */
+export const REPEAT = { below: 1, ratio: 4, minShare: 0.2 };
+export function dropRepeats(frames) {
+  const c = frames.map((f) => f.change);
+  const isRepeat = c.map((x, i) => {
+    if (i === 0 || !Number.isFinite(x) || x >= REPEAT.below) return false;
+    return [c[i - 2], c[i - 1], c[i + 1], c[i + 2]].some((y) => Number.isFinite(y) && y > REPEAT.ratio * Math.max(x, 0.02));
+  });
+  const n = isRepeat.filter(Boolean).length;
+  if (n < REPEAT.minShare * frames.length) return { frames, repeats: 0 };
+  return { frames: frames.filter((f, i) => !isRepeat[i]), repeats: n };
+}
+
+/**
  * Drop frames where MediaPipe mis-fitted the whole body. The feet stay
  * planted through a swing, so a frame whose feet sit well away from where
  * they are in the frames around it (more than 0.3 torso lengths from the
@@ -247,18 +273,25 @@ export function detectPhases(series) {
   const times = {
     address: takeawayTime(series, rest, top, torso, still),
     top: topTime(series, top),
-    impact: impactTime(series, impact),
   };
+  const hit = impactTime(series, top, impact, address);
+  times.impact = hit.t;
+  impact = hit.index;
 
   return { address, top, impact, finish, peakSpeed, times };
 }
 
 /**
- * When the hands start back, between frames: the times the hands pass 5%
- * and 15% of a torso length from where they rested, carried back to zero
+ * When the hands start back, between frames: the times the hands pass 15%
+ * and 45% of a torso length from where they rested, carried back to zero
  * on the curve of hands speeding up from rest (distance growing with time
- * squared), so a slow, smooth takeaway is not timed late.
+ * squared), so a slow, smooth takeaway is not timed late. The marks are
+ * well clear of the rest spot so that hands creeping before the takeaway
+ * (a forward press, a slow drift of a few % of a torso length) barely move
+ * them: on one tour clip, 5% and 15% marks put the takeaway at the start
+ * of the clip.
  */
+const TAKEAWAY_MARKS = [0.15, 0.45];
 function takeawayTime(series, rest, top, torso, still) {
   // The still spell before the takeaway: the start can't be earlier.
   let from = rest;
@@ -273,9 +306,10 @@ function takeawayTime(series, rest, top, torso, still) {
     }
     return NaN;
   };
-  const t1 = cross(0.05), t2 = cross(0.15);
+  const [lo, hi] = TAKEAWAY_MARKS;
+  const t1 = cross(lo), t2 = cross(hi);
   if (!Number.isFinite(t1) || !Number.isFinite(t2) || t2 <= t1) return series[rest].t;
-  return Math.max(series[from].t, t1 - (t2 - t1) / (Math.sqrt(3) - 1));
+  return Math.max(series[from].t, t1 - (t2 - t1) / (Math.sqrt(hi / lo) - 1));
 }
 
 /** Top of the backswing between frames: a parabola through the highest hand frames. */
@@ -289,20 +323,31 @@ function topTime(series, top) {
 }
 
 /**
- * Impact between frames from the hands: their lowest point, on a parabola
- * through the lowest frames. On real clips this is the closest the hands
- * get: MediaPipe's wrist points run a little ahead of the blurred hands
- * near impact, so any earlier marker (such as the hands passing their
- * address height) fires early; on one driver swing filmed at 60 fps that
- * was 90 ms early, against 40 ms for the lowest point. The ball, when it
- * is seen leaving, replaces this (see remeasureWithBall).
+ * Impact between frames from the hands: when they come back closest to
+ * where they were at address, on a parabola through the nearest frames.
+ * The hands return to about their address spot at impact from any camera
+ * angle. Their lowest point in the picture doesn't: down the line it can
+ * come well after impact. Checked against the frame where the club
+ * reaches the ball on five real driver swings (two tour, three club
+ * golfers): closest-to-address was 32 ms off on average (worst 73), the
+ * lowest point 58 ms (worst 129, on a tour swing), and the hands passing
+ * address height up to 90 ms early. The ball, when it is seen leaving,
+ * replaces this (see remeasureWithBall).
+ * Returns { t, index }.
  */
-function impactTime(series, bottom) {
-  if (bottom < 1 || bottom >= series.length - 1) return series[bottom].t;
-  const [a, b, c] = [series[bottom - 1], series[bottom], series[bottom + 1]].map((s) => s.hands.y);
+function impactTime(series, top, bottom, address) {
+  // Measured from the feet, so a moving camera doesn't shift it.
+  const rel = (i) => ({ x: series[i].hands.x - series[i].feet.x, y: series[i].hands.y - series[i].feet.y });
+  const home = rel(address);
+  const gap = (i) => dist2(rel(i), home);
+  const last = Math.min(series.length - 2, bottom + Math.max(2, Math.round((bottom - top) / 2)));
+  let best = Math.min(top + 1, last);
+  for (let i = top + 1; i <= last; i++) if (gap(i) < gap(best)) best = i;
+  if (best < 1 || best >= series.length - 1) return { t: series[best].t, index: best };
+  const [a, b, c] = [gap(best - 1), gap(best), gap(best + 1)];
   const den = a - 2 * b + c;
   const off = den ? Math.max(-0.5, Math.min(0.5, (a - c) / (2 * den))) : 0;
-  return series[bottom].t + off * (series[bottom + 1].t - series[bottom - 1].t) / 2;
+  return { t: series[best].t + off * (series[best + 1].t - series[best - 1].t) / 2, index: best };
 }
 
 // ---------------------------------------------------------------- metrics
@@ -377,14 +422,17 @@ export const METRICS = {
  * The band tour players keep the head in at impact, compared with address,
  * in cm. Face-on, "back" is away from the target; down the line it is
  * toward or away from the ball, which has no published norm, so it gets a
- * wide, even band.
- * GUESS: no tour head data was found. These are set from the chest and
+ * band set from tour clips (see below).
+ * GUESS: no published tour head data was found. These are set from the chest and
  * torso numbers (Sportsbox, Penn State) plus a little, since the head moves
  * a little more than the chest.
  */
 export const HEAD_BAND = {
   'face-on': { back: 10, forward: 3, down: 6, up: 3 },
-  'down-the-line': { back: 5, forward: 5, down: 6, up: 3 },
+  // Down the line, "back" is away from the ball. Both tour swings checked
+  // (McIlroy, Dufner) moved the head 8 to 11 cm away from the ball by
+  // impact, so that side is wider than the toward-the-ball side.
+  'down-the-line': { back: 12, forward: 5, down: 6, up: 3 },
 };
 
 /** Spine tilt from vertical, in degrees, from the image (hips -> shoulders). */
@@ -518,6 +566,8 @@ export function swingScore(metrics) {
 
 /** Run the whole pipeline on raw frames. */
 export function analyzeSwing(frames, { aspect = 1, handed = 'right', view = 'face-on', slowMotion = 1, club = null } = {}) {
+  const { frames: unique, repeats } = dropRepeats(frames);
+  frames = unique;
   const detected = frames.filter((f) => f.lm).length;
   const { frames: kept, dropped } = dropGlitches(frames);
   const track = cleanTrack(kept);
@@ -529,19 +579,25 @@ export function analyzeSwing(frames, { aspect = 1, handed = 'right', view = 'fac
     score: swingScore(metrics),
     detectionRate: detected / frames.length,
     glitches: dropped,
+    repeats,
+    // The video's own frame rate, after repeats are dropped.
+    contentFps: frames.length > 1 ? (frames.length - 1) / (frames[frames.length - 1].t - frames[0].t) : NaN,
     options: { handed, view, slowMotion, club, aspect },
   };
 }
 
 /**
- * Re-measure after the ball has been found: the exact impact frame (the
- * frame before the ball left) replaces the hand-path guess when they are
- * close. Impact is then placed halfway to the next frame, since the ball
+ * Re-measure after the ball has been found: face-on, the exact impact
+ * frame (the frame before the ball left) replaces the hand-path guess when
+ * they are close. Impact is then placed halfway to the next frame, since the ball
  * left somewhere between the two.
  */
 export function remeasureWithBall(a, { impactIndex = null } = {}) {
   const phases = { ...a.phases, times: { ...a.phases.times } };
-  if (impactIndex != null && impactIndex > phases.top && Math.abs(impactIndex - phases.impact) <= 5) {
+  // Only face-on: down the line the clubhead comes in along the camera's
+  // line of sight and hides the ball a few frames before it is struck, so
+  // the ball "leaves" early (100 ms or more on two tour clips).
+  if (a.options.view === 'face-on' && impactIndex != null && impactIndex > phases.top && Math.abs(impactIndex - phases.impact) <= 5) {
     phases.impact = impactIndex;
     phases.impactFromBall = true;
     const next = a.series[Math.min(a.series.length - 1, impactIndex + 1)].t;

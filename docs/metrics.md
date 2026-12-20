@@ -45,7 +45,7 @@ A feature had to pass all three tests:
 | # | Feature | Camera view | Target | What it catches |
 | --- | --- | --- | --- | --- |
 | 1 | Tempo (backswing : downswing) | both | 2.7 to 5.1 : 1 driver, 2.9 to 4.7 : 1 irons | Rushed or stalled backswing. A ratio, so the slow-motion setting doesn't change it. |
-| 2 | Head position at impact | both | Up to 6 cm down, 3 cm up, 10 cm back, 3 cm ahead of address (face-on) | Rising (thin, topped), dropping a lot (fat), getting ahead of the ball. |
+| 2 | Head position at impact | both | Up to 6 cm down, 3 cm up; face-on 10 cm back, 3 cm ahead; down the line 12 cm away from the ball, 5 cm toward it | Rising (thin, topped), dropping a lot (fat), getting ahead of the ball. |
 | 3 | Hip sway at top | face-on | 0 to 5 cm | Sliding off the ball instead of turning. |
 | 4 | Hips toward target at impact | face-on | 7 to 20 cm irons, 6 to 20 cm woods | Hanging back, the main cause of a low point behind the ball. |
 | 5 | Posture held into impact | down the line | -5 to 5° of forward bend lost | Early extension (standing up). |
@@ -66,16 +66,29 @@ and 5. Film both ways to cover all five.
   either.
 - **Timing between frames.** Top is placed on a parabola through the highest
   hand frames. Impact is halfway between frames where the ball is seen
-  leaving; otherwise it is the hands' lowest point, also on a parabola.
-  (MediaPipe's wrist points run ahead of the blurred hands near impact, so
-  earlier markers fire early: on one real 60 fps driver swing the old marker,
-  the hands passing address height, was 90 ms early, and the lowest point
-  40 ms.)
-  The takeaway starts where the hands' path, speeding up from rest, meets
-  zero. Every frame the video has is read, up to 60 a second. Reading more
-  than the video has would read frames twice, which made the same clip give
-  a different tempo depending on the slow-motion setting. On a synthetic tour
-  swing this measures tempo within 7% at 60 fps and 1% at 240 fps.
+  leaving; otherwise it is when the hands come back closest to their address
+  spot (measured from the feet), also on a parabola. Checked against the
+  frame where the club reaches the ball on five real driver swings (two tour,
+  three club golfers), that is 32 ms off on average and 73 ms at worst. The
+  hands' lowest point was 58 ms off on average and 129 ms late on a tour
+  swing, because down the line the hands keep dropping in the picture after
+  impact. The takeaway is timed from when the hands pass 15% and 45% of a
+  torso length from rest, carried back to the start on the curve of hands
+  speeding up. Marks that far out ignore a forward press or a slow drift
+  before the takeaway, which on one tour clip had moved the takeaway to the
+  start of the clip. On a synthetic tour swing this measures tempo within 7%
+  at 60 fps and 1% at 240 fps.
+- **Every real frame, once.** The app reads the video's own frame rate, up
+  to 60 a second. A screen recording runs at 60 fps whatever the video in it
+  was (often 24 or 30), so many of its frames repeat the one before. A frame
+  that changed under a quarter as much as a frame next to it is a repeat, and
+  it is dropped when at least 20% of a clip's frames fit that pattern. On
+  three phone clips no frame did; on three screen recordings, 46 to 59% did.
+  Read twice, repeats stretch the swing timing.
+- **Tracking glitches are dropped.** A frame whose feet sit more than 0.3
+  torso lengths from where they are in the frames around it is a bad fit of
+  the whole body, not movement, and it is filled in from its neighbours. On
+  one real clip a 3-frame glitch like this had been taken for the downswing.
 - **Positions are measured from the feet.** Head and hip movement are taken
   relative to the ankles, which stay planted, so a handheld phone that drifts
   or pans doesn't read as the golfer moving. On one real clip the camera's
@@ -95,7 +108,10 @@ and 5. Film both ways to cover all five.
   downswing and rises about 1 in through impact. It also stays a few cm behind
   its address spot, since the pelvis leads it by more than 6.5 in (Sportsbox).
   The head moves a little more than the chest, so the band is a little wider.
-  This is the least well sourced of the five targets.
+  This is the least well sourced of the five targets. Down the line, both
+  tour swings checked (McIlroy, Dufner) moved the head 8 to 11 cm away from
+  the ball by impact, so that side of the band is 12 cm and the
+  toward-the-ball side 5 cm.
 - **Hip sway at top.** Tour pelvis is -1.7 to +0.5 in from address at the top
   for men with a driver, about 2 in at its deepest (Sportsbox), and about ±1 in
   at the top (Penn State).
@@ -136,3 +152,8 @@ mixes tour and club swings filmed the same way. Tour clips should come out on
 top, and a feature that reorders them is the one to look at. Use real-time
 60 fps or slow motion with the matching setting, and film each view
 separately.
+
+Clips from the internet need checking first. Leave out any that zoom, cut or
+change speed mid-swing (common in Shorts and highlight edits), and any filmed
+from an angle between face-on and down the line. Screen recordings are fine:
+repeated frames are dropped.

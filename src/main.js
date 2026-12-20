@@ -379,7 +379,8 @@ function renderShot(a) {
   else if (t.stayed) status = 'The ball was found at address but did not move in the clip.';
   else {
     status = `Ball found at address and seen leaving at ${ball.track.leaveIndex >= 0 ? `${(a.series[a.phases.impact].t).toFixed(2)} s` : 'impact'}`;
-    status += a.phases.impactFromBall ? ', which also sets the exact impact frame for the swing timing.' : '.';
+    status += a.phases.impactFromBall ? ', which also sets the exact impact frame for the swing timing.'
+      : view !== 'face-on' ? '. Down the line the club hides the ball just before it is struck, so impact is timed from your hands instead.' : '.';
     status += t.points.length ? ` Followed for ${t.points.length} frame${t.points.length > 1 ? 's' : ''}.` : ' Its flight was too fast to follow at this frame rate.';
     if (view !== 'face-on') status += ' From down the line the ball flies away from the camera, so launch angle and speed can only be measured face-on.';
     else if (!Number.isFinite(shot.ballSpeed)) status += ' Ball speed needs the ball in at least two frames: slow motion (120 or 240 fps) helps a lot.';

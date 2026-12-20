@@ -113,7 +113,7 @@ try {
       const times = a.phases.times ?? {};
       return {
         swing: a.score, shot: a.shot.score, overall: a.overall,
-        detectionRate: +a.detectionRate.toFixed(2), sampleFps: a.sampleFps,
+        detectionRate: +a.detectionRate.toFixed(2), sampleFps: a.sampleFps, contentFps: +a.contentFps.toFixed(1), repeats: a.repeats, glitches: a.glitches,
         downswing: (times.impact - times.top) / a.options.slowMotion,
         phases: Object.fromEntries(['address', 'top', 'impact'].map((k) => [k, +(times[k] ?? a.series[a.phases[k]].t).toFixed(3)])),
         impactFromBall: !!a.phases.impactFromBall,
@@ -123,17 +123,21 @@ try {
       };
     });
     if (dump) {
-      // The pose track and phases, so the analysis can be re-run on the
-      // same clip in Node without the browser.
       const d = await page.evaluate(() => {
         const a = window.__swing.analysis;
-        return { options: a.options, torso: a.torso, phases: a.phases, times: a.series.map((s) => s.t), lm: a.track.map((f) => f.lm.map((p) => [+p.x.toFixed(4), +p.y.toFixed(4), +(p.visibility ?? 1).toFixed(2)])) };
+        // The raw frames as MediaPipe returned them (before any cleaning),
+        // so the analysis can be replayed exactly in Node.
+        const r4 = (v) => Math.round(v * 1e4) / 1e4;
+        return {
+          options: a.options, phases: a.phases,
+          frames: window.__swing.frames.map((f) => ({ t: f.t, change: f.change == null ? null : r4(f.change), lm: f.lm ? f.lm.map((p) => [r4(p.x), r4(p.y), r4(p.z ?? 0), r4(p.visibility ?? 1)]) : null })),
+        };
       });
       writeFileSync(path.join(dump, `${c.name}.json`), JSON.stringify({ clip: c, ...d }));
     }
     Object.assign(r, base, { seconds: Math.round((Date.now() - t0) / 1000) });
     results.push(r);
-    console.log(`${c.name} (${base.group}, ${base.view}): swing ${r.swing ?? 'n/a'}, tempo ${r.metrics.tempoRatio?.v ?? '-'} : 1, read at ${r.sampleFps} fps, ${r.seconds} s`);
+    console.log(`${c.name} (${base.group}, ${base.view}): swing ${r.swing ?? 'n/a'}, tempo ${r.metrics.tempoRatio?.v ?? '-'} : 1, read at ${r.sampleFps} fps${r.repeats ? ` (${r.repeats} repeated frames dropped: really ${r.contentFps} fps)` : ''}, ${r.seconds} s`);
     if (shots) await page.screenshot({ path: path.join(shots, `${c.name}.png`), fullPage: true });
     await page.close();
   }

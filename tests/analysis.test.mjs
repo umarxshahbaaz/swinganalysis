@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeSwing, metricScore, angleDiff, jointAngle, LM, METRICS } from '../src/analysis.js';
+import { analyzeSwing, metricScore, angleDiff, jointAngle, LM, METRICS, dropRepeats } from '../src/analysis.js';
 import { coachingNotes } from '../src/coaching.js';
 
 // Builds a synthetic swing at `fps` samples a second:
@@ -168,4 +168,50 @@ test('a few frames where the whole body is mis-fitted are dropped', () => {
   const r = analyzeSwing(frames);
   assert.equal(r.glitches, 3);
   assert.equal(r.phases.impact, clean.phases.impact);
+});
+
+test('a screen recording of a 30 fps video is read at 30 fps, not 60', () => {
+  const real = syntheticSwing({ fps: 30, back: 0.85, down: 0.25 }).frames;
+  // What a 60 fps screen recording of it holds: every frame twice, the
+  // repeat changed only by re-encoding (well under 0.1 grey levels).
+  const recorded = [];
+  real.forEach((f, i) => {
+    // New frames change a lot while moving, a little while still.
+    recorded.push({ ...f, change: i === 0 ? null : 1.2 });
+    recorded.push({ ...f, t: +(f.t + 1 / 60).toFixed(4), change: i % 4 ? 0.03 : 0.17 });
+  });
+  const r = analyzeSwing(recorded);
+  assert.equal(r.repeats, real.length);
+  assert.ok(Math.abs(r.contentFps - 30) < 0.5, `fps ${r.contentFps}`);
+  const tempo = (a) => a.metrics.find((m) => m.key === 'tempoRatio').value;
+  assert.ok(Math.abs(tempo(r) - tempo(analyzeSwing(real))) < 0.01);
+});
+
+test('a camera clip keeps every frame, even standing still', () => {
+  // Sensor noise and smooth motion: no frame is far below its neighbours.
+  const frames = syntheticSwing().frames.map((f, i) => ({ ...f, change: i ? 0.35 + (i % 3) * 0.2 + Math.abs(Math.sin(i / 8)) * 3 : null }));
+  assert.equal(dropRepeats(frames).repeats, 0);
+});
+
+test('a screen recording of a 24 fps video (two repeats in a row) is read at 24 fps', () => {
+  const real = syntheticSwing({ fps: 24, back: 0.85, down: 0.25 }).frames;
+  const recorded = [];
+  real.forEach((f, i) => {
+    // 3:2 pulldown into 60: each frame shown 3 or 2 times.
+    const n = i % 2 ? 2 : 3;
+    for (let k = 0; k < n; k++) recorded.push({ ...f, t: +(f.t + k / 60).toFixed(4), change: k ? 0.05 : i ? 1.5 : null });
+  });
+  const r = analyzeSwing(recorded);
+  assert.equal(r.repeats, recorded.length - real.length);
+  assert.ok(Math.abs(r.contentFps - 24) < 0.5, `fps ${r.contentFps}`);
+});
+
+test('the ball sets impact face-on only', async () => {
+  const { remeasureWithBall } = await import('../src/analysis.js');
+  const fo = analyzeSwing(syntheticSwing().frames, { view: 'face-on' });
+  const dtl = analyzeSwing(syntheticSwing().frames, { view: 'down-the-line' });
+  const early = fo.phases.impact - 3;
+  assert.equal(remeasureWithBall(fo, { impactIndex: early }).phases.impact, early);
+  // Down the line the clubhead hides the ball before impact.
+  assert.equal(remeasureWithBall(dtl, { impactIndex: early }).phases.impact, dtl.phases.impact);
 });

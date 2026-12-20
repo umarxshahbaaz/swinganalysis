@@ -99,7 +99,8 @@ export async function detectFrameRate(video, { from = 0 } = {}) {
 /**
  * Steps through [start, end] of the video at `fps` and runs pose detection
  * on each frame. Calls onProgress(fraction) as it goes.
- * Returns [{ t, lm, world }] with lm/world null where no pose was found.
+ * Returns [{ t, change, lm, world }] with lm/world null where no pose was
+ * found; change is the mean grey-level change from the frame before (0..255).
  * The same clip and settings always sample the same frame times.
  */
 export async function trackVideo(video, { start = 0, end = video.duration, fps = 30, onProgress } = {}) {
@@ -113,13 +114,26 @@ export async function trackVideo(video, { start = 0, end = video.duration, fps =
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  // A 64 x 64 grey copy of each frame, to measure how much it changed from
+  // the one before (see dropRepeats in analysis.js).
+  const tiny = document.createElement('canvas');
+  tiny.width = tiny.height = 64;
+  const tctx = tiny.getContext('2d', { willReadFrequently: true });
+  let prev = null;
   for (let i = 0; i < total; i++) {
     // Round to whole milliseconds so every run asks for identical times.
     const t = Math.round(Math.min(end, start + i * step) * 1000) / 1000;
     await seek(video, t);
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    tctx.drawImage(canvas, 0, 0, 64, 64);
+    const px = tctx.getImageData(0, 0, 64, 64).data;
+    const grey = new Float32Array(64 * 64);
+    let change = null;
+    for (let k = 0, j = 0; k < grey.length; k++, j += 4) grey[k] = (px[j] * 77 + px[j + 1] * 150 + px[j + 2] * 29) / 256;
+    if (prev) { change = 0; for (let k = 0; k < grey.length; k++) change += Math.abs(grey[k] - prev[k]); change /= grey.length; }
+    prev = grey;
     const result = landmarker.detect(canvas);
-    frames.push({ t, lm: result.landmarks?.[0] ?? null, world: result.worldLandmarks?.[0] ?? null });
+    frames.push({ t, change, lm: result.landmarks?.[0] ?? null, world: result.worldLandmarks?.[0] ?? null });
     onProgress?.((i + 1) / total);
   }
   return frames;
