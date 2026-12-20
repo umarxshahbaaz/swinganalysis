@@ -65,13 +65,21 @@ and 5. Film both ways to cover all five.
   outside 1.2 to 7 : 1 means a swing position was misread, so it isn't scored
   either.
 - **Timing between frames.** Top is placed on a parabola through the highest
-  hand frames. Impact is when the hands come back down to just above their
-  address height, or halfway between frames where the ball is seen leaving.
+  hand frames. Impact is halfway between frames where the ball is seen
+  leaving; otherwise it is the hands' lowest point, also on a parabola.
+  (MediaPipe's wrist points run ahead of the blurred hands near impact, so
+  earlier markers fire early: on one real 60 fps driver swing the old marker,
+  the hands passing address height, was 90 ms early, and the lowest point
+  40 ms.)
   The takeaway starts where the hands' path, speeding up from rest, meets
   zero. Every frame the video has is read, up to 60 a second. Reading more
   than the video has would read frames twice, which made the same clip give
   a different tempo depending on the slow-motion setting. On a synthetic tour
   swing this measures tempo within 7% at 60 fps and 1% at 240 fps.
+- **Positions are measured from the feet.** Head and hip movement are taken
+  relative to the ankles, which stay planted, so a handheld phone that drifts
+  or pans doesn't read as the golfer moving. On one real clip the camera's
+  tilt had made a 7 cm head drop read as 32 cm.
 - **The shot counts only when you enter it.** Strike and carry you enter make
   up 60% of the overall score. What the video estimates (strike guessed from
   launch, modelled carry, launch angle) is shown but not scored, because it

@@ -63,10 +63,9 @@ function asWebm(file) {
   return out;
 }
 
-if (!existsSync(path.join(root, 'dist', 'index.html'))) {
-  console.error('Building the app…');
-  if (spawnSync('npm', ['run', 'build'], { cwd: root, stdio: 'inherit' }).status !== 0) process.exit(1);
-}
+// Always rebuild (under a second), so the check never runs a stale build.
+console.error('Building the app…');
+if (spawnSync('npm', ['run', 'build'], { cwd: root, stdio: 'ignore' }).status !== 0) { console.error('npm run build failed.'); process.exit(1); }
 
 const port = 4317;
 const server = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort'], { cwd: root, stdio: 'ignore' });

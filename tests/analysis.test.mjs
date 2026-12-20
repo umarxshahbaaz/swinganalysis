@@ -140,3 +140,32 @@ test('helpers', () => {
   assert.ok(Math.abs(jointAngle({ x: 1, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 1 }) - 90) < 1e-9);
   assert.throws(() => analyzeSwing([{ t: 0, lm: null }]), /No golfer/);
 });
+
+test('a panning or tilting camera does not read as body movement', () => {
+  const still = byKey(analyzeSwing(syntheticSwing().frames).metrics);
+  // Shift every landmark across and down the frame through the swing, as a
+  // handheld phone drifting does.
+  const { frames } = syntheticSwing();
+  for (const f of frames) {
+    const dx = 0.15 * f.t, dy = 0.05 * f.t;
+    f.lm = f.lm.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy }));
+  }
+  const moved = byKey(analyzeSwing(frames).metrics);
+  for (const k of ['headStability', 'hipSwayTop', 'pelvisSwayImpact']) {
+    assert.ok(Math.abs(moved[k].value - still[k].value) < 0.5, `${k}: ${still[k].value} vs ${moved[k].value}`);
+  }
+});
+
+test('a few frames where the whole body is mis-fitted are dropped', () => {
+  const { frames } = syntheticSwing();
+  const clean = analyzeSwing(frames);
+  // Three frames in the follow-through where MediaPipe puts the whole body
+  // (feet included) somewhere else, with the hands low.
+  const at = clean.phases.impact + 6;
+  for (const i of [at, at + 1, at + 2]) {
+    frames[i].lm = frames[i].lm.map((p) => ({ ...p, y: p.y + 0.2 }));
+  }
+  const r = analyzeSwing(frames);
+  assert.equal(r.glitches, 3);
+  assert.equal(r.phases.impact, clean.phases.impact);
+});

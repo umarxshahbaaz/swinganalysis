@@ -121,6 +121,32 @@ export function cleanTrack(frames, { window = 3 } = {}) {
   return out;
 }
 
+/**
+ * Drop frames where MediaPipe mis-fitted the whole body. The feet stay
+ * planted through a swing, so a frame whose feet sit well away from where
+ * they are in the frames around it (more than 0.3 torso lengths from the
+ * median of the 9 frames around it) is a bad fit, not movement. Slow
+ * camera drift moves the feet gradually and is not caught. On one real clip
+ * a 3-frame glitch like this was taken for the downswing.
+ * Returns a copy with those frames' landmarks set to null (so cleanTrack
+ * fills them in) and the number dropped.
+ */
+export function dropGlitches(frames) {
+  const feet = frames.map((f) => (f.lm ? mid(f.lm[LM.L_ANKLE], f.lm[LM.R_ANKLE]) : null));
+  const torso = median(frames.filter((f) => f.lm).map((f) => dist2(mid(f.lm[LM.L_SHOULDER], f.lm[LM.R_SHOULDER]), mid(f.lm[LM.L_HIP], f.lm[LM.R_HIP]))));
+  let dropped = 0;
+  const out = frames.map((f, i) => {
+    if (!feet[i] || !(torso > 0)) return f;
+    const near = feet.slice(Math.max(0, i - 4), i + 5).filter(Boolean);
+    if (near.length < 5) return f;
+    const ref = { x: median(near.map((p) => p.x)), y: median(near.map((p) => p.y)) };
+    if (dist2(feet[i], ref) <= 0.3 * torso) return f;
+    dropped++;
+    return { ...f, lm: null, world: null };
+  });
+  return { frames: out, dropped };
+}
+
 // ------------------------------------------------------- per-frame series
 
 /**
@@ -134,7 +160,10 @@ export function buildSeries(track, aspect = 1) {
     const shoulders = mid(l[LM.L_SHOULDER], l[LM.R_SHOULDER]);
     const hips = mid(l[LM.L_HIP], l[LM.R_HIP]);
     const hands = mid(l[LM.L_WRIST], l[LM.R_WRIST]);
-    return { t: f.t, l, shoulders, hips, hands, nose: l[LM.NOSE], torso: dist2(shoulders, hips) };
+    // The feet stay planted, so positions are measured from them: a
+    // handheld or panning camera then doesn't read as body movement.
+    const feet = mid(l[LM.L_ANKLE], l[LM.R_ANKLE]);
+    return { t: f.t, l, shoulders, hips, hands, feet, nose: l[LM.NOSE], torso: dist2(shoulders, hips) };
   });
   const torso = median(series.map((s) => s.torso));
   // Hand speed in torso lengths per second (central difference).
@@ -218,11 +247,8 @@ export function detectPhases(series) {
   const times = {
     address: takeawayTime(series, rest, top, torso, still),
     top: topTime(series, top),
-    impact: impactTime(series, top, impact, rest, torso),
+    impact: impactTime(series, impact),
   };
-  // Impact is the frame nearest that moment (the hands' lowest point is
-  // usually just after it).
-  while (impact - 1 > top && Math.abs(series[impact - 1].t - times.impact) < Math.abs(series[impact].t - times.impact)) impact--;
 
   return { address, top, impact, finish, peakSpeed, times };
 }
@@ -263,21 +289,20 @@ function topTime(series, top) {
 }
 
 /**
- * Impact between frames from the hands: the moment they come back down to
- * just above their address height (hands are a little higher at impact
- * than at address). Falls back to the impact frame. The ball, when it is
- * seen leaving, replaces this (see remeasureWithBall).
+ * Impact between frames from the hands: their lowest point, on a parabola
+ * through the lowest frames. On real clips this is the closest the hands
+ * get: MediaPipe's wrist points run a little ahead of the blurred hands
+ * near impact, so any earlier marker (such as the hands passing their
+ * address height) fires early; on one driver swing filmed at 60 fps that
+ * was 90 ms early, against 40 ms for the lowest point. The ball, when it
+ * is seen leaving, replaces this (see remeasureWithBall).
  */
-function impactTime(series, top, impact, rest, torso) {
-  const level = series[rest].hands.y - 0.1 * torso;
-  for (let i = top + 1; i <= impact; i++) {
-    const y0 = series[i - 1].hands.y, y1 = series[i].hands.y;
-    if (y0 < level && y1 >= level) {
-      const w = (level - y0) / (y1 - y0);
-      return series[i - 1].t + w * (series[i].t - series[i - 1].t);
-    }
-  }
-  return series[impact].t;
+function impactTime(series, bottom) {
+  if (bottom < 1 || bottom >= series.length - 1) return series[bottom].t;
+  const [a, b, c] = [series[bottom - 1], series[bottom], series[bottom + 1]].map((s) => s.hands.y);
+  const den = a - 2 * b + c;
+  const off = den ? Math.max(-0.5, Math.min(0.5, (a - c) / (2 * den))) : 0;
+  return series[bottom].t + off * (series[bottom + 1].t - series[bottom - 1].t) / 2;
 }
 
 // ---------------------------------------------------------------- metrics
@@ -324,19 +349,19 @@ export const METRICS = {
   },
   headStability: {
     label: 'Head position at impact', unit: 'cm', range: [0, 0], sd: 4, strike: true,
-    views: ['face-on', 'down-the-line'], lm: [LM.NOSE], at: ['address', 'impact'],
+    views: ['face-on', 'down-the-line'], lm: [LM.NOSE, LM.L_ANKLE, LM.R_ANKLE], at: ['address', 'impact'],
     sources: ['sportsboxFacts', 'sportsboxSway', 'psuLinear'],
     basis: 'How far the head ends up outside the band tour players keep it in at impact, compared with address. Staying behind the ball and dipping a little is normal (tour chest drops about 2 in, rises 1 in through impact, and stays a few cm behind its address spot). Rising, or moving ahead of the ball, is what moves the bottom of the swing.',
   },
   hipSwayTop: {
     label: 'Hip sway at top', unit: 'cm', range: [0, 5], sd: 4,
-    views: ['face-on'], lm: [LM.L_HIP, LM.R_HIP], at: ['address', 'top'],
+    views: ['face-on'], lm: [LM.L_HIP, LM.R_HIP, LM.L_ANKLE, LM.R_ANKLE], at: ['address', 'top'],
     sources: ['sportsboxSway', 'psuLinear'],
     basis: 'Tour pelvis is within about -1.7 to +0.5 in (4 cm) of address at the top; about 2 in (5 cm) at the deepest point.',
   },
   pelvisSwayImpact: {
     label: 'Hips toward target at impact', unit: 'cm', range: [7, 20], sd: 5, strike: true,
-    views: ['face-on'], lm: [LM.L_HIP, LM.R_HIP], at: ['address', 'impact'],
+    views: ['face-on'], lm: [LM.L_HIP, LM.R_HIP, LM.L_ANKLE, LM.R_ANKLE], at: ['address', 'impact'],
     sources: ['sportsboxSway', 'sportsboxStrike'],
     basis: 'Tour pelvis is about 4.5 to 4.8 in (11 to 12 cm) toward the target at impact (men; women about 3.5 in). Getting there is what puts the low point ahead of the ball.',
   },
@@ -419,8 +444,10 @@ export function computeMetrics(track, series, torso, phases, { handed = 'right',
 
   // 2. Head at impact against the tour band. Positive x = toward the
   //    target (face-on) or the ball (down the line); positive y = up.
-  const headX = cm(toTarget * (around(I, (s) => s.nose.x) - around(A, (s) => s.nose.x)));
-  const headY = cm(around(A, (s) => s.nose.y) - around(I, (s) => s.nose.y));
+  // Head and hips are measured from the feet (see buildSeries).
+  const fromFeet = (k, axis) => (s) => s[k][axis] - s.feet[axis];
+  const headX = cm(toTarget * (around(I, fromFeet('nose', 'x')) - around(A, fromFeet('nose', 'x'))));
+  const headY = cm(around(A, fromFeet('nose', 'y')) - around(I, fromFeet('nose', 'y')));
   const band = HEAD_BAND[view] ?? HEAD_BAND['face-on'];
   const out = {
     forward: Math.max(0, headX - band.forward), back: Math.max(0, -headX - band.back),
@@ -437,10 +464,10 @@ export function computeMetrics(track, series, torso, phases, { handed = 'right',
   };
 
   // 3. Hip sway at the top.
-  values.hipSwayTop = cm(Math.abs(around(T, (s) => s.hips.x) - around(A, (s) => s.hips.x)));
+  values.hipSwayTop = cm(Math.abs(around(T, fromFeet('hips', 'x')) - around(A, fromFeet('hips', 'x'))));
 
   // 4. Hips toward the target at impact.
-  values.pelvisSwayImpact = cm(toTarget * (around(I, (s) => s.hips.x) - around(A, (s) => s.hips.x)));
+  values.pelvisSwayImpact = cm(toTarget * (around(I, fromFeet('hips', 'x')) - around(A, fromFeet('hips', 'x'))));
 
   // 5. Forward bend lost by impact.
   values.spineChange = around(A, spineTilt) - around(I, spineTilt);
@@ -492,7 +519,8 @@ export function swingScore(metrics) {
 /** Run the whole pipeline on raw frames. */
 export function analyzeSwing(frames, { aspect = 1, handed = 'right', view = 'face-on', slowMotion = 1, club = null } = {}) {
   const detected = frames.filter((f) => f.lm).length;
-  const track = cleanTrack(frames);
+  const { frames: kept, dropped } = dropGlitches(frames);
+  const track = cleanTrack(kept);
   const { series, torso } = buildSeries(track, aspect);
   const phases = detectPhases(series);
   const metrics = computeMetrics(track, series, torso, phases, { handed, view, slowMotion, club });
@@ -500,6 +528,7 @@ export function analyzeSwing(frames, { aspect = 1, handed = 'right', view = 'fac
     track, series, torso, phases, metrics,
     score: swingScore(metrics),
     detectionRate: detected / frames.length,
+    glitches: dropped,
     options: { handed, view, slowMotion, club, aspect },
   };
 }
