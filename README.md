@@ -4,15 +4,15 @@ A free, browser-based golf swing analyzer. Pick the club you hit, upload a swing
 
 1. **Tracks your body** in every frame with [MediaPipe Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker), running entirely in your browser. The video never leaves your computer.
 2. **Finds the key positions**: address, top of the backswing, impact and finish.
-3. **Measures the swing**: tempo, backswing and downswing time, shoulder and hip turn, X-factor, spine tilt and how much of it you keep into impact, head movement, hip sway, lead arm straightness and hand height at the top.
-4. **Measures the strike**: where your hips, chest and hands are at impact, and where the ball sits in your stance. These decide whether the club meets the ball or the ground first.
-5. **Tracks the ball**: finds it at address, sees the frame it leaves (which pins down impact exactly) and follows it. Filmed face-on, it measures launch angle and ball speed and flies the shot in a ball-flight model.
-6. **Scores the shot against the club** you chose, using Trackman tour averages for every club or launch data for your handicap group. You can also enter the strike (solid, fat, thin...) and carry yourself, which always wins over the camera.
+3. **Judges the swing on five key features**, chosen because they separate good ball strikers from poor ones and one camera can measure them: tempo, head position at impact, hip sway at the top, hips toward the target at impact (face-on) and posture held into impact (down the line). See [docs/metrics.md](docs/metrics.md) for why these five and what was dropped.
+4. **Skips what it can't see**: a feature the tracking didn't see clearly is shown but not scored, instead of dragging the score down.
+5. **Tracks the ball**: finds it at address, sees the frame it leaves (which pins down impact exactly) and follows it. Filmed face-on, it estimates launch angle and ball speed and flies the shot in a ball-flight model.
+6. **Scores the shot against the club** you chose, using Trackman tour averages for every club or launch data for your handicap group. Only the strike (solid, fat, thin...) and carry you enter are scored. The video's estimates are shown but not scored, because they rest on a guessed body size and the slow-motion setting.
 7. **Explains a gap** between a good swing score and a bad shot, pointing at the strike measure most likely to blame.
 8. **Writes coaching notes**, with the top three things to fix first and the four key frames with the tracked skeleton and ball drawn on.
 9. **Optionally asks Claude** for a coach's review of the metrics and key frames, using your own Anthropic API key.
 
-The overall score is 60% shot and 40% swing when there's a shot result, so a chunked shot can't hide behind a pretty backswing.
+The overall score is 60% shot and 40% swing when you enter a shot result, so a chunked shot can't hide behind a pretty backswing.
 
 ## Run it
 
@@ -37,21 +37,21 @@ Run the tests with `npm test`. To run the real app on a set of clips and print w
 
 - **Face-on** (camera facing you, level with your hands) is best for tempo, rotation, head movement, hip sway, the strike measures and the ball's launch.
 - **Keep the ball in view** and the clip running until a second after impact. Slow motion (120 or 240 fps) lets the app measure ball speed.
-- **Down the line** (camera behind you, pointing at the target) is best for posture and spine angle. Rotation is not scored from this view because one camera can't see it reliably.
+- **Down the line** (camera behind you, pointing at the target) is best for posture. Film both views to cover all five features.
 - Keep your whole body in frame, use good light, and keep the camera still (a tripod or a phone propped up).
-- Trim the window to one swing. If the clip is slow motion, pick the matching speed so the times come out in real seconds.
+- Trim the window to one swing. Film real time at 60 fps or more, or in slow motion with the matching speed picked: a tour downswing is only about 0.25 s.
 
 ## How it works
 
 | File | What it does |
 | --- | --- |
-| `src/pose.js` | Loads MediaPipe and steps through the video at 30 frames a second, collecting 33 body landmarks per frame. |
+| `src/pose.js` | Loads MediaPipe and steps through the video (60 frames a second for real-time clips, 30 per clip second for slow motion), collecting 33 body landmarks per frame. |
 | `src/clubs.js` | The club library: tour ball flight for 16 clubs, 10 comparison levels (PGA, LPGA and handicap groups) and the swing targets that change by club. |
 | `src/flight.js` | Ball-flight model (drag and lift), fitted to Trackman tour averages. |
 | `src/ball.js` | Finds and follows the ball in grayscale frames. Pure JavaScript, unit tested in Node. |
 | `src/shot.js` | Turns the tracked ball and your input into a shot score, guesses the strike from the launch, and explains swing vs shot gaps. |
-| `src/analysis.js` | Fills tracking gaps, smooths the track, finds the swing positions from the hand path, and computes the metrics and score. Pure JavaScript, so it is unit tested in Node. |
-| `src/coaching.js` | Turns metrics outside their target range into plain coaching notes, ranked by how much they cost the score. |
+| `src/analysis.js` | Fills tracking gaps, smooths the track, finds the swing positions from the hand path, times them between frames, and computes the five features and the score. Pure JavaScript, so it is unit tested in Node. |
+| `src/coaching.js` | Turns features outside their target band into plain coaching notes, ranked by how much they cost the score. |
 | `src/claude.js` | Optional Claude review (model `claude-opus-5-5`). Sends the metrics and four key frames, not the video. |
 | `src/main.js` | The page: upload, options, progress, skeleton overlay, key frames, hand path chart, notes and metrics table. |
 
@@ -59,15 +59,15 @@ Run the tests with `npm test`. To run the real app on a set of clips and print w
 
 The club and ball-flight data, what is and isn't published about pro swings by club, and the flight model's accuracy are in [docs/data-library.md](docs/data-library.md), with the tables as CSV files in [data/](data/).
 
-Each metric's target range comes from published 3D measurements of tour players and club golfers: the Sportsbox AI tour database, Myers et al. (2008), Chu, Sell & Lephart (2010) and Penn State's golf research centre. [docs/metrics.md](docs/metrics.md) lists every range, the data behind it and links to the sources. The app also shows the source under each measure.
+Each feature's target band comes from published 3D measurements of tour players and club golfers: the Sportsbox AI tour database, Chu, Sell & Lephart (2010) and Penn State's golf research centre. [docs/metrics.md](docs/metrics.md) explains why these five, lists every band and the data behind it, and links to the sources. The app also shows the source under each measure.
 
 - **Same video, same result.** Each frame is analyzed on its own (MediaPipe IMAGE mode) at fixed, rounded frame times, so re-running a clip with the same settings gives the same numbers. The optional Claude review is written fresh each time, so its wording will vary.
 - **One camera, so estimates.** The published ranges were measured in labs with 3D systems. This app measures from a single 2D video, so treat your numbers as a guide.
-- **Rotation** (shoulder turn, hip turn, X-factor) is the hardest to see from one camera. It is estimated from MediaPipe's depth guess and from how wide the shoulders and hips look, and is only scored face-on.
-- **No published norm** was found for lead arm straightness (it counts for little) or hand height at the top (shown, not scored).
+- **Rotation is not measured.** One camera can't see shoulder or hip turn well enough to tell skill levels apart.
+- **The head band is the least sourced.** No tour head data was found, so it is set from published chest and torso movement.
 - **Swing positions** are found from the hand path, so trim the clip to one swing.
 - **Centimetre figures** assume a torso (hips to shoulders) of about 50 cm.
-- **The score** is a weighted average of per-metric scores: 100 inside the target range, falling to 0 some way outside it.
+- **The score** is the plain average of the scored features: 100 inside the target band, 61 one sd outside it, 14 two sd outside.
 
 ### The Claude review
 

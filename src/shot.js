@@ -163,12 +163,17 @@ export function evaluateShot({ clubId, levelId = 'pga', launch = {}, manual = {}
   const cite = ref.level.id === ref.level.base ? ['trackman2023'] : ['trackman2023', 'usga2019'];
   if (out.contact) {
     const c = CONTACTS[out.contact];
-    out.metrics.push({ key: 'contact', label: 'Strike', unit: '', value: c.label, display: c.label + (out.contactSource === 'video' ? ' (from the ball flight)' : ''), weight: 2, score: c.score, status: out.contact === 'solid' ? 'ok' : 'low', scored: true, basis: 'Fat, thin and topped strikes lose most of the ball speed and carry a club should give.', sources: [] });
+    // Only a strike you entered is scored: the video's guess rests on its
+    // ball speed, which in turn rests on a guessed body size and the
+    // slow-motion setting.
+    const told = out.contactSource === 'you';
+    out.metrics.push({ key: 'contact', label: 'Strike', unit: '', value: c.label, display: c.label + (told ? '' : ' (guessed from the ball flight)'), weight: told ? 2 : 0, score: c.score, status: out.contact === 'solid' ? 'ok' : 'low', scored: told, basis: `Fat, thin and topped strikes lose most of the ball speed and carry a club should give.${told ? '' : ' Guessed from the video, so shown but not scored. Pick the strike above to score it.'}`, sources: [] });
   }
   if (Number.isFinite(out.carry)) {
     const r = out.carryRef;
-    add('carry', `Carry${out.carrySource === 'video' ? ' (estimated from launch)' : ''}`, 'yd', out.carry, [0.9 * r, 1.15 * r], 0.5 * r, 2,
-      `${levelName}, ${ref.club.label.toLowerCase()}: about ${Math.round(ref.carry)} yd carry.${ref.estimated ? ' Some of this reference is estimated; see the data library.' : ''}`, cite);
+    const fromVideo = out.carrySource === 'video';
+    add('carry', `Carry${fromVideo ? ' (estimated from launch)' : ''}`, 'yd', out.carry, [0.9 * r, 1.15 * r], 0.5 * r, fromVideo ? 0 : 2,
+      `${levelName}, ${ref.club.label.toLowerCase()}: about ${Math.round(ref.carry)} yd carry.${ref.estimated ? ' Some of this reference is estimated; see the data library.' : ''}${fromVideo ? ' Modelled from the video, so shown but not scored. Enter your carry above to score it.' : ''}`, cite);
   }
   if (Number.isFinite(out.ballSpeed)) {
     add('ballSpeed', 'Ball speed (from video)', 'mph', out.ballSpeed, [0.9 * ref.ballSpeed, 1.12 * ref.ballSpeed], 0.45 * ref.ballSpeed, 0,
@@ -176,8 +181,8 @@ export function evaluateShot({ clubId, levelId = 'pga', launch = {}, manual = {}
   }
   if (Number.isFinite(out.launch)) {
     const sd = Math.max(3, ref.launchSd);
-    add('launch', 'Launch angle (from video)', '°', out.launch, [ref.launch - sd, ref.launch + sd], 3 * sd, 1,
-      `${levelName}: about ${ref.launch.toFixed(1)}°, give or take ${ref.launchSd.toFixed(1)}°.`, cite);
+    add('launch', 'Launch angle (from video)', '°', out.launch, [ref.launch - sd, ref.launch + sd], 3 * sd, 0,
+      `${levelName}: about ${ref.launch.toFixed(1)}°, give or take ${ref.launchSd.toFixed(1)}°. Shown, not scored: the camera is rarely square enough to the ball's line to trust it.`, cite);
   }
   let sum = 0, wsum = 0;
   for (const m of out.metrics) if (m.scored) { sum += m.score * m.weight; wsum += m.weight; }
@@ -185,19 +190,24 @@ export function evaluateShot({ clubId, levelId = 'pga', launch = {}, manual = {}
   return out;
 }
 
-/** Overall score: the shot counts for more than the swing when we have it. */
+/**
+ * Overall score: the shot counts for more than the swing when we have it.
+ * The shot is only scored from what the golfer entered (strike, carry).
+ */
 export function overallScore(swingScore, shotScore) {
   if (shotScore == null) return swingScore;
+  if (swingScore == null) return shotScore;
   return Math.round(0.4 * swingScore + 0.6 * shotScore);
 }
 
 const STRIKE_CAUSES = {
   pelvisSwayImpact: { low: 'Your hips had not moved toward the target by impact. Tour players get about 11 to 12 cm there; staying back puts the low point of the swing behind the ball, the classic cause of fat and thin shots.' },
-  swayGapImpact: { low: 'Your chest was not behind your hips at impact. Tour players lead with the hips and keep the chest back; without that, the club tends to bottom out early.' },
   spineChange: { high: 'You stood up out of your posture before impact (early extension). That changes the bottom of the arc and often leads to thin or fat contact.', low: 'You bent further over into impact, which drives the club into the ground early.' },
-  headDropImpact: { low: 'Your head dipped into impact, which moves the bottom of the swing down and back: a common cause of chunked shots.', high: 'Your head rose before impact, which lifts the club: a common cause of thin and topped shots.' },
-  ballPosition: { high: 'The ball was well forward in your stance for this club, so the club reaches the ground before the ball.', low: 'The ball was well back in your stance for this club, which can lead to a steep, glancing strike.' },
-  handsAheadImpact: { low: 'Your hands were behind the ball at impact. With an iron the hands lead the clubhead so the club hits down on the ball first; flipping makes the club bottom out early.' },
+  headStability: {
+    down: 'Your head dropped into impact, which moves the bottom of the swing down: a common cause of chunked shots.',
+    up: 'Your head rose before impact, which lifts the club: a common cause of thin and topped shots.',
+    forward: 'Your head got ahead of the ball by impact, which steepens the strike and moves the low point around.',
+  },
 };
 
 /**
@@ -206,7 +216,7 @@ const STRIKE_CAUSES = {
  * { kind: 'swing-better' | 'shot-better', gap, causes: [{ key, label, text }], text }.
  */
 export function explainMismatch(swingScore, shot, metrics) {
-  if (!shot || shot.score == null) return null;
+  if (!shot || shot.score == null || swingScore == null) return null;
   const gap = swingScore - shot.score;
   if (Math.abs(gap) < 25) return null;
   if (gap < 0) {
@@ -220,7 +230,7 @@ export function explainMismatch(swingScore, shot, metrics) {
   causes.sort((a, b) => a.score - b.score);
   const contact = shot.contact && shot.contact !== 'solid' ? CONTACTS[shot.contact].label.toLowerCase() : 'poor';
   const text = causes.length
-    ? `Your body positions at the top look good, but the ${contact} strike comes from what happens at impact. These measures explain it:`
+    ? `Your swing measures well overall, but the ${contact} strike comes from what happens at impact. These measures explain it:`
     : `Your body positions measure well, so the ${contact} strike most likely comes from the club itself (where it bottoms out, the face, or the path), which one camera can't see. Filming face-on in slow motion with the ball in view, or noting the carry from a launch monitor, will narrow it down.`;
   return { kind: 'swing-better', gap, causes, text };
 }

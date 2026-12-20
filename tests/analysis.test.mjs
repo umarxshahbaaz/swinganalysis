@@ -1,45 +1,42 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeSwing, metricScore, angleDiff, jointAngle, LM } from '../src/analysis.js';
+import { analyzeSwing, metricScore, angleDiff, jointAngle, LM, METRICS } from '../src/analysis.js';
 import { coachingNotes } from '../src/coaching.js';
 
-// Builds a synthetic face-on swing at 30 fps:
-// 0.5 s still at address, 0.9 s backswing, 0.3 s downswing,
-// 0.4 s follow-through, 0.5 s still at finish.
-function syntheticSwing({ fps = 30, back = 0.9, down = 0.3, shoulderTurn = 90, hipTurn = 45, headShift = 0 } = {}) {
+// Builds a synthetic swing at `fps` samples a second:
+// 0.5 s still at address, then backswing, downswing, a 0.4 s
+// follow-through and 0.5 s still at finish. The torso (hips to shoulders)
+// is 0.25 of the frame high, so 1 cm is 0.005 of the frame.
+// hipShift: cm the hips move toward the target by impact.
+// hipSway: cm the hips slide away from the target by the top.
+// headRise: cm the head rises by impact; headAhead: cm it moves toward the target.
+const CM = 0.005;
+function syntheticSwing({ fps = 30, back = 0.9, down = 0.3, hipShift = 11, hipSway = 0, headRise = 0, headAhead = 0, visibility = 1 } = {}) {
   const frames = [];
   const tAddr = 0.5, tTop = tAddr + back, tImp = tTop + down, tFin = tImp + 0.4, tEnd = tFin + 0.5;
   const ease = (u) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, u)));
   for (let i = 0; i * (1 / fps) <= tEnd; i++) {
     const t = i / fps;
-    let handY, turn;
-    if (t < tAddr) { handY = 0.75; turn = 0; }
-    else if (t < tTop) { const u = ease((t - tAddr) / back); handY = 0.75 - 0.5 * u; turn = u; }
-    else if (t < tImp) { const u = ease((t - tTop) / down); handY = 0.25 + 0.5 * u; turn = 1 - u; }
-    else if (t < tFin) { const u = ease((t - tImp) / 0.4); handY = 0.75 - 0.55 * u; turn = -u; }
-    else { handY = 0.2; turn = -1; }
+    let handY, hipX, headX, headY;
+    if (t < tAddr) { handY = 0.75; hipX = 0; headX = 0; headY = 0; }
+    else if (t < tTop) { const u = ease((t - tAddr) / back); handY = 0.75 - 0.5 * u; hipX = -hipSway * u; headX = 0; headY = 0; }
+    else if (t < tImp) {
+      // Hands speed up all the way down, as they do in a real downswing.
+      const lin = (t - tTop) / down, u = ease(lin);
+      handY = 0.25 + 0.5 * lin * lin; hipX = -hipSway + (hipSway + hipShift) * u; headX = headAhead * u; headY = headRise * u;
+    } else if (t < tFin) { const u = ease((t - tImp) / 0.4); handY = 0.75 - 0.55 * u; hipX = hipShift; headX = headAhead; headY = headRise; }
+    else { handY = 0.2; hipX = hipShift; headX = headAhead; headY = headRise; }
 
-    const headX = 0.5 + (t >= tAddr && t <= tTop ? headShift * ease((t - tAddr) / back) : 0);
-    const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 1 }));
-    lm[LM.NOSE] = { x: headX, y: 0.2, z: 0, visibility: 1 };
-    lm[LM.L_SHOULDER] = { x: 0.56, y: 0.35, z: 0, visibility: 1 };
-    lm[LM.R_SHOULDER] = { x: 0.44, y: 0.35, z: 0, visibility: 1 };
-    lm[LM.L_HIP] = { x: 0.54, y: 0.6, z: 0, visibility: 1 };
-    lm[LM.R_HIP] = { x: 0.46, y: 0.6, z: 0, visibility: 1 };
-    lm[LM.L_WRIST] = { x: 0.5, y: handY, z: 0, visibility: 1 };
-    lm[LM.R_WRIST] = { x: 0.5, y: handY, z: 0, visibility: 1 };
-
-    const rot = (deg, r) => { const a = (deg * Math.PI) / 180; return { x: r * Math.cos(a), z: r * Math.sin(a) }; };
-    const world = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0 }));
-    const s = rot(shoulderTurn * turn, 0.2), h = rot(hipTurn * turn, 0.15);
-    world[LM.L_SHOULDER] = { x: s.x, y: -0.5, z: s.z };
-    world[LM.R_SHOULDER] = { x: -s.x, y: -0.5, z: -s.z };
-    world[LM.L_HIP] = { x: h.x, y: 0, z: h.z };
-    world[LM.R_HIP] = { x: -h.x, y: 0, z: -h.z };
-    // Straight lead arm.
-    world[LM.L_ELBOW] = { x: s.x, y: -0.25, z: s.z };
-    world[LM.L_WRIST] = { x: s.x, y: 0, z: s.z };
-    frames.push({ t, lm, world });
+    const v = visibility;
+    const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: v }));
+    lm[LM.NOSE] = { x: 0.5 + headX * CM, y: 0.2 - headY * CM, z: 0, visibility: v };
+    lm[LM.L_SHOULDER] = { x: 0.56, y: 0.35, z: 0, visibility: v };
+    lm[LM.R_SHOULDER] = { x: 0.44, y: 0.35, z: 0, visibility: v };
+    lm[LM.L_HIP] = { x: 0.54 + hipX * CM, y: 0.6, z: 0, visibility: v };
+    lm[LM.R_HIP] = { x: 0.46 + hipX * CM, y: 0.6, z: 0, visibility: v };
+    lm[LM.L_WRIST] = { x: 0.5, y: handY, z: 0, visibility: v };
+    lm[LM.R_WRIST] = { x: 0.5, y: handY, z: 0, visibility: v };
+    frames.push({ t, lm, world: null });
   }
   return { frames, tAddr, tTop, tImp, tFin };
 }
@@ -56,30 +53,65 @@ test('finds the four swing positions', () => {
   assert.ok(r.phases.finish > r.phases.impact);
 });
 
-test('measures tempo and rotation of a textbook swing', () => {
+test('times the swing between frames', () => {
+  // A tour-speed 0.25 s downswing is only 15 frames at 60 fps; whole-frame
+  // timing would put the tempo out by 10% or more.
+  const { frames, tAddr, tTop, tImp } = syntheticSwing({ fps: 60, back: 0.85, down: 0.25 });
+  const { times } = analyzeSwing(frames).phases;
+  assert.ok(Math.abs(times.address - tAddr) < 0.03, `address ${times.address}`);
+  assert.ok(Math.abs(times.top - tTop) < 0.02, `top ${times.top}`);
+  assert.ok(Math.abs(times.impact - tImp) < 0.03, `impact ${times.impact}`);
+});
+
+test('scores at most five features, and a textbook swing well', () => {
+  assert.ok(Object.keys(METRICS).length <= 5);
   const r = analyzeSwing(syntheticSwing().frames);
   const m = byKey(r.metrics);
+  assert.deepEqual(Object.keys(m).sort(), ['headStability', 'hipSwayTop', 'pelvisSwayImpact', 'tempoRatio']);
   assert.ok(m.tempoRatio.value > 2.4 && m.tempoRatio.value < 3.6, `tempo ${m.tempoRatio.value}`);
-  assert.ok(Math.abs(m.shoulderTurn.value - 90) < 8, `shoulders ${m.shoulderTurn.value}`);
-  assert.ok(Math.abs(m.hipTurn.value - 45) < 8, `hips ${m.hipTurn.value}`);
-  assert.ok(m.leadArmTop.value > 170);
-  assert.ok(r.score >= 85, `score ${r.score}`);
+  assert.ok(Math.abs(m.pelvisSwayImpact.value - 11) < 1.5, `hips ${m.pelvisSwayImpact.value}`);
+  assert.equal(m.headStability.status, 'ok');
+  assert.ok(r.score >= 90, `score ${r.score}`);
 });
 
-test('flags a rushed backswing and a short turn', () => {
-  const r = analyzeSwing(syntheticSwing({ back: 0.45, down: 0.3, shoulderTurn: 55 }).frames);
+test('a tour-like swing outscores one with typical amateur faults', () => {
+  const tour = analyzeSwing(syntheticSwing({ back: 0.85, down: 0.25, hipShift: 11 }).frames);
+  const amateur = analyzeSwing(syntheticSwing({ back: 0.6, down: 0.4, hipShift: 0, hipSway: 9, headRise: 6, headAhead: 5 }).frames);
+  assert.ok(tour.score - amateur.score >= 30, `tour ${tour.score}, amateur ${amateur.score}`);
+});
+
+test('being a little outside a tour band costs little', () => {
+  // One sd outside: 61. Inside: 100. Two sd: 14.
+  const def = { range: [7, 20], sd: 5 };
+  assert.equal(metricScore(10, def), 100);
+  assert.equal(metricScore(2, def), 61);
+  assert.equal(metricScore(-3, def), 14);
+  const r = analyzeSwing(syntheticSwing({ hipShift: 5 }).frames);
+  assert.ok(byKey(r.metrics).pelvisSwayImpact.score > 80);
+});
+
+test('flags a rushed backswing, hanging back and a rising head', () => {
+  const r = analyzeSwing(syntheticSwing({ back: 0.5, down: 0.3, hipShift: -2, headRise: 8 }).frames);
   const m = byKey(r.metrics);
   assert.equal(m.tempoRatio.status, 'low');
-  assert.equal(m.shoulderTurn.status, 'low');
-  const notes = coachingNotes(r.metrics);
-  const keys = notes.topThree.map((n) => n.key);
-  assert.ok(keys.includes('tempoRatio'));
-  assert.ok(keys.includes('shoulderTurn'));
+  assert.equal(m.pelvisSwayImpact.status, 'low');
+  assert.equal(m.headStability.status, 'up');
+  const keys = coachingNotes(r.metrics).topThree.map((n) => n.key);
+  assert.deepEqual(keys.sort(), ['headStability', 'pelvisSwayImpact', 'tempoRatio']);
 });
 
-test('flags head movement', () => {
-  const r = analyzeSwing(syntheticSwing({ headShift: 0.08 }).frames);
-  assert.equal(byKey(r.metrics).headLateralTop.status, 'high');
+test('a head that stays back and dips a little is not a fault', () => {
+  const r = analyzeSwing(syntheticSwing({ headRise: -4, headAhead: -6 }).frames);
+  assert.equal(byKey(r.metrics).headStability.score, 100);
+  const ahead = analyzeSwing(syntheticSwing({ headAhead: 9 }).frames);
+  assert.equal(byKey(ahead.metrics).headStability.status, 'forward');
+});
+
+test('does not score what the tracking could not see', () => {
+  const r = analyzeSwing(syntheticSwing({ visibility: 0.3 }).frames);
+  assert.ok(r.metrics.length > 0 && r.metrics.every((m) => !m.scored && m.unscoredReason));
+  assert.equal(r.score, null);
+  assert.deepEqual(coachingNotes(r.metrics).fixes, []);
 });
 
 test('fills gaps where no pose was detected', () => {
@@ -87,16 +119,17 @@ test('fills gaps where no pose was detected', () => {
   for (let i = 5; i < frames.length; i += 7) { frames[i].lm = null; frames[i].world = null; }
   const r = analyzeSwing(frames);
   assert.ok(r.detectionRate < 1);
-  assert.ok(r.metrics.length > 5);
+  assert.equal(r.metrics.length, 4);
+  assert.ok(r.metrics.every((m) => m.scored));
 });
 
-test('only reports metrics that fit the camera view', () => {
+test('only reports features that fit the camera view', () => {
   const { frames } = syntheticSwing();
   const faceOn = byKey(analyzeSwing(frames, { view: 'face-on' }).metrics);
   const dtl = byKey(analyzeSwing(frames, { view: 'down-the-line' }).metrics);
-  assert.ok(faceOn.hipSwayTop && !faceOn.spineChange);
-  assert.ok(dtl.spineChange && !dtl.hipSwayTop);
-  assert.ok(faceOn.shoulderTurn && !dtl.shoulderTurn, 'rotation is only scored face-on');
+  assert.ok(faceOn.hipSwayTop && faceOn.pelvisSwayImpact && !faceOn.spineChange);
+  assert.ok(dtl.spineChange && !dtl.hipSwayTop && !dtl.pelvisSwayImpact);
+  assert.ok(faceOn.tempoRatio && dtl.tempoRatio && faceOn.headStability && dtl.headStability);
 });
 
 test('helpers', () => {

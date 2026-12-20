@@ -8,8 +8,10 @@ const MODEL = 'claude-opus-5-5';
 const SYSTEM = `You are an experienced, encouraging golf coach reviewing one swing.
 You get swing metrics measured by pose tracking from a single phone video, plus
 images of four key positions (address, top, impact, finish) with the tracked
-skeleton drawn on. The numbers are estimates: pose tracking from one 2D camera
-is noisy, and rotation figures are the least reliable. Use the images to confirm
+skeleton drawn on. The swing is judged on at most five features chosen because
+one 2D camera can measure them reliably and they separate good ball strikers
+from poor ones. They are still estimates. Rotation is deliberately not measured;
+judge it only from the images if at all, and say it is a visual read. Use the images to confirm
 or question the numbers, and say so when they disagree. You also get the club,
 the shot result (from the golfer and/or ball tracking) and a comparison with
 reference ball flight for that club. The shot result matters most: when the
@@ -32,12 +34,12 @@ export async function askClaude({ apiKey, analysis, keyFrames }) {
 
   const metrics = analysis.metrics.map((m) => ({
     metric: m.label,
-    value: `${m.value.toFixed(m.unit === 's' || m.unit === ': 1' || m.unit === '' ? 2 : 1)}${m.unit === ': 1' ? ' : 1' : ' ' + m.unit}`,
+    value: m.display ?? `${m.value.toFixed(m.unit === ': 1' ? 2 : 1)}${m.unit === ': 1' ? ' : 1' : ' ' + m.unit}`,
+    ...(m.detail ? { detail: m.detail } : {}),
     ...(m.strike ? { group: 'strike (body at impact)' } : {}),
-    target: `${m.range[0]} to ${m.range[1]} ${m.unit === ': 1' ? '' : m.unit}`.trim(),
-    status: m.scored ? m.status : 'not scored',
+    target: m.target ?? `${m.range[0]} to ${m.range[1]} ${m.unit === ': 1' ? '' : m.unit}`.trim(),
+    status: m.scored ? m.status : `not scored: ${m.unscoredReason}`,
     targetBasis: m.basis,
-    ...(m.estimate ? { reliability: 'rough estimate' } : {}),
   }));
 
   const content = [];
@@ -50,7 +52,7 @@ export async function askClaude({ apiKey, analysis, keyFrames }) {
     text: [
       `Golfer: ${analysis.options.handed}-handed. Camera view: ${analysis.options.view}. Clip speed: ${analysis.options.slowMotion === 1 ? 'real time' : `${analysis.options.slowMotion}x slow motion (times already converted to real seconds)`}.`,
       `Club: ${analysis.shot?.ref.club.label ?? 'not given'}. Shot compared with: ${analysis.shot?.ref.level.label ?? 'n/a'}.`,
-      `Scores from the analyzer: swing ${analysis.score}/100, shot ${analysis.shot?.score ?? 'n/a'}/100, overall ${analysis.overall ?? analysis.score}/100.`,
+      `Scores from the analyzer: swing ${analysis.score ?? 'n/a'}/100, shot ${analysis.shot?.score ?? 'n/a'}/100, overall ${analysis.overall ?? analysis.score}/100.`,
       `Shot: ${JSON.stringify(analysis.shot ? { strike: analysis.shot.contact ?? 'unknown', strikeFrom: analysis.shot.contactSource, carryYards: analysis.shot.carry ? Math.round(analysis.shot.carry) : null, carryFrom: analysis.shot.carrySource, referenceCarryYards: Math.round(analysis.shot.ref.carry), launchDeg: analysis.shot.launch ?? null, ballSpeedMph: analysis.shot.ballSpeed ? Math.round(analysis.shot.ballSpeed) : null, referenceLaunchDeg: analysis.shot.ref.launch } : null)}`,
       analysis.mismatch ? `Swing vs shot: ${analysis.mismatch.text} ${analysis.mismatch.causes.map((c) => c.label).join(', ')}` : '',
       `Metrics:\n${JSON.stringify(metrics, null, 2)}`,

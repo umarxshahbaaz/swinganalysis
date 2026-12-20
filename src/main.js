@@ -91,7 +91,10 @@ $('analyze').addEventListener('click', async () => {
   try {
     await loadLandmarker();
     const frames = await trackVideo(video, {
-      start, end, fps: 30,
+      // Real-time clips are sampled at 60 a second: a tour downswing is only
+      // about 0.25 s, so 30 leaves too few frames to time it. Slow motion
+      // already spreads the swing over many more frames.
+      start, end, fps: slowMotion > 1 ? 30 : 60,
       onProgress: (p) => setProgress(p * 0.85, `Tracking your body: ${Math.round(p * 100)}%`),
     });
     setProgress(0.85, 'Measuring the swing…');
@@ -99,7 +102,7 @@ $('analyze').addEventListener('click', async () => {
     setProgress(0.88, 'Looking for the ball…');
     const ball = await findTheBall(a, { start, end, slowMotion });
     const launch = measureLaunch(ball.track, { view, pxPerM: ball.setup?.pxPerM, slowMotion, handed });
-    a = remeasureWithBall(a, { impactIndex: ball.impactIndex, ball: ball.normalized });
+    a = remeasureWithBall(a, { impactIndex: ball.impactIndex });
     const shot = evaluateShot({ clubId: club, levelId: level, launch, manual });
     a.ball = ball;
     a.shot = shot;
@@ -283,14 +286,17 @@ function renderResults(a) {
   // Score
   const band = (v) => (v >= 80 ? 'good' : v >= 60 ? 'fair' : 'work');
   const hasShot = a.shot.score != null;
-  $('score-value').textContent = a.overall;
-  $('score').style.setProperty('--pct', a.overall);
-  $('score').dataset.band = band(a.overall);
+  $('score-value').textContent = a.overall ?? '–';
+  $('score').style.setProperty('--pct', a.overall ?? 0);
+  $('score').dataset.band = band(a.overall ?? 0);
   $('score-title').textContent = hasShot ? 'Overall score' : 'Swing score';
-  $('swing-score').textContent = a.score;
+  $('swing-score').textContent = a.score ?? 'n/a';
   $('shot-score').textContent = hasShot ? a.shot.score : 'n/a';
   $('club-name').textContent = `${CLUB_BY_ID[a.options.club].label}, compared with ${a.shot.ref.level.label.replace(/^(Men|Women)/, (c) => c.toLowerCase())}`;
-  $('score-text').textContent =
+  const scored = a.metrics.filter((m) => m.scored).length;
+  $('score-text').textContent = a.overall == null
+    ? 'The body was not tracked clearly enough to score this swing. Film with the whole body in frame, in good light, with the camera still.'
+    : `The swing is judged on ${scored} key feature${scored === 1 ? '' : 's'} for this camera view. ` +
     (a.overall >= 80 ? 'A solid swing and shot by these measures.'
       : a.overall >= 60 ? 'A decent base with a few clear things to work on.'
       : 'Several measures are outside the usual ranges. Start with the top three fixes.') +
@@ -330,17 +336,17 @@ function renderResults(a) {
     ${notes.strengths.length ? `<h3>What you do well</h3><ul>${notes.strengths.map(li).join('')}</ul>` : ''}`;
 
   // Metrics table
-  const num = (m, v) => v.toFixed(m.unit === ': 1' ? 1 : m.unit === 's' ? 2 : Math.abs(v) < 10 && v % 1 ? 1 : 0);
+  const num = (m, v) => v.toFixed(m.unit === ': 1' ? 1 : 0);
   const fmt = (m, v) => (m.unit === ': 1' ? `${num(m, v)} : 1` : `${num(m, v)} ${m.unit}`);
   const sourceLinks = (m) => m.sources.map((k) => SOURCES[k])
     .map((src) => `<a href="${src.url}" target="_blank" rel="noopener">${escapeHtml(src.name)}</a>`).join('; ');
   $('metrics').innerHTML = a.metrics.map((m) => `
     <tr class="${m.scored ? m.status : 'info'}">
-      <td>${escapeHtml(m.label)}${m.estimate ? ' *' : ''}${m.strike ? '<span class="tag">strike</span>' : ''}
-        <div class="basis">${escapeHtml(m.basis)}${m.sources.length ? ` Source: ${sourceLinks(m)}.` : ''}</div></td>
-      <td>${fmt(m, m.value)}</td>
-      <td>${num(m, m.range[0])} to ${fmt(m, m.range[1])}</td>
-      <td>${m.scored ? `<div class="meter"><div style="width:${m.score}%"></div></div>` : '<span class="hint">Not scored</span>'}</td>
+      <td>${escapeHtml(m.label)}${m.strike ? '<span class="tag">strike</span>' : ''}
+        <div class="basis">${m.detail ? `${escapeHtml(m.detail)} ` : ''}${escapeHtml(m.basis)}${m.sources.length ? ` Source: ${sourceLinks(m)}.` : ''}</div></td>
+      <td>${escapeHtml(m.display ?? fmt(m, m.value))}</td>
+      <td>${escapeHtml(m.target ?? `${num(m, m.range[0])} to ${fmt(m, m.range[1])}`)}</td>
+      <td>${m.scored ? `<div class="meter"><div style="width:${m.score}%"></div></div>` : `<span class="hint">Not scored. ${escapeHtml(m.unscoredReason ?? '')}</span>`}</td>
     </tr>`).join('');
 
   $('api-key').value = getSavedKey();

@@ -147,10 +147,5 @@ export function clubSwingTargets(clubId) {
   t.pelvisSwayImpact = wood
     ? { range: [6, 20], basis: 'Tour pelvis is about 4.5 in (11 cm) toward the target at impact with a driver (men; women 3.4 in).', sources: ['sportsboxSway'] }
     : { range: [7, 20], basis: 'Tour pelvis is about 4.8 in (12 cm) toward the target at impact with a mid-iron (men; women 3.7 in). Getting there is what moves the low point ahead of the ball.', sources: ['sportsboxSway', 'sportsboxStrike', 'trackmanLowPoint'] };
-  const pos = {
-    driver: [0.6, 1.25], wood: [0.35, 1.0], hybrid: [0.2, 0.8], 'long-iron': [0.15, 0.7],
-    'mid-iron': [-0.15, 0.45], 'short-iron': [-0.3, 0.3], wedge: [-0.35, 0.3],
-  }[club.category];
-  t.ballPosition = { range: pos, basis: `Instruction guideline for a ${club.label.toLowerCase()}: ${wood ? 'forward, about inside the lead heel for a driver' : club.category === 'long-iron' || club.category === 'hybrid' ? 'between centre and the lead heel' : 'about the middle of the stance'}. Not measured tour data, so it counts for little.`, sources: ['hackmotion'] };
   return t;
 }

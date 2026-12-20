@@ -1,44 +1,128 @@
-# Where the target ranges come from
+# What the swing is judged on, and why
 
-Each metric's target range is set to roughly one standard deviation around
-averages measured on tour players or skilled club golfers with 3D motion
-capture. Where this app's single 2D camera measures less precisely, the range
-is widened a little. The ranges live in `METRICS` in `src/analysis.js`.
+The swing score rests on **at most five features**. Earlier versions scored
+thirteen, and tour players' swings could score below club golfers'. This page
+covers why that happened, how the five were chosen and where each target
+comes from. The definitions live in `METRICS` in `src/analysis.js`.
 
-Lab systems use markers or many cameras. This app uses one phone video and
-MediaPipe pose tracking, so the same swing measured both ways won't give
-identical numbers. Use the ranges as a guide, and watch how your own numbers
-change from swing to swing.
+## Why tour swings scored low
 
-## Sources
+1. **Measures one camera can't see were scored.** Shoulder turn, hip turn,
+   X-factor and lead arm bend came from MediaPipe's depth guess or from how
+   wide the shoulders looked. Their error (often 15° or more) was bigger than
+   the real gap between a tour player and a 20 handicap. Five of the 13
+   measures were mostly noise, and noise doesn't favour better swings.
+2. **Some faults were counted two or three times.** Tempo, backswing time and
+   downswing time were one thing counted three ways. Shoulder turn, hip turn
+   and X-factor were another, and hips at impact and hips ahead of chest a
+   third. One misread could cost three scores.
+3. **Being outside a tour band was treated as a fault.** Each target was
+   about one standard deviation around the tour average, so about a third of
+   tour players fall outside it on any one measure. Across 13 measures nearly
+   every tour player is outside several, and the linear cut-off charged them
+   heavily for it.
+4. **Absolute times depended on the slow-motion setting.** Pro clips are often
+   slow motion at an unknown rate, which threw backswing and downswing time
+   out of range. Ball speed and carry from the video had the same problem,
+   and they carried 60% of the overall score.
+5. **The timing was too coarse for a fast swing.** A tour downswing lasts
+   about 0.25 s, only 7 or 8 frames at 30 fps. Whole-frame timing plus a
+   5-frame smoothing window put 10 to 25% of error into the tempo, and the
+   hand-based impact search could stop 3 frames early.
+
+## How the five were chosen
+
+A feature had to pass all three tests:
+
+1. **It matters.** Published 3D data separates good ball strikers from poor
+   ones on it, or it directly moves the low point of the swing (fat and thin
+   shots).
+2. **One 2D camera can measure it.** It uses the landmarks MediaPipe finds
+   best (head, hips, shoulders, hands at slow moments) and positions or
+   ratios, not rotation or depth.
+3. **It is independent.** No two features measure the same fault.
+
+| # | Feature | Camera view | Target | What it catches |
+| --- | --- | --- | --- | --- |
+| 1 | Tempo (backswing : downswing) | both | 2.7 to 5.1 : 1 driver, 2.9 to 4.7 : 1 irons | Rushed or stalled backswing. A ratio, so the slow-motion setting doesn't change it. |
+| 2 | Head position at impact | both | Up to 6 cm down, 3 cm up, 10 cm back, 3 cm ahead of address (face-on) | Rising (thin, topped), dropping a lot (fat), getting ahead of the ball. |
+| 3 | Hip sway at top | face-on | 0 to 5 cm | Sliding off the ball instead of turning. |
+| 4 | Hips toward target at impact | face-on | 7 to 20 cm irons, 6 to 20 cm woods | Hanging back, the main cause of a low point behind the ball. |
+| 5 | Posture held into impact | down the line | -5 to 5° of forward bend lost | Early extension (standing up). |
+
+Face-on swings are judged on features 1 to 4, and down-the-line swings on 1, 2
+and 5. Film both ways to cover all five.
+
+### Scoring
+
+- **Full marks inside the band.** Outside it, the score falls on a smooth
+  curve: 61 at one sd out, 14 at two. A swing a little outside a tour band
+  loses little, and only clear faults cost a lot.
+- **Every feature counts the same.** None of them was weighted on a guess.
+- **Not scored instead of scored low.** If the golfer wasn't detected, or the
+  landmarks were unclear, in the frames around the swing positions a feature
+  needs (confidence below 0.5), it is shown and marked not scored. A tempo
+  outside 1.2 to 7 : 1 means a swing position was misread, so it isn't scored
+  either.
+- **Timing between frames.** Top is placed on a parabola through the highest
+  hand frames. Impact is when the hands come back down to just above their
+  address height, or halfway between frames where the ball is seen leaving.
+  The takeaway starts where the hands' path, speeding up from rest, meets
+  zero. Real-time clips are sampled at 60 frames a second. On a synthetic tour
+  swing this measures tempo within 7% at 60 fps and 1% at 240 fps.
+- **The shot counts only when you enter it.** Strike and carry you enter make
+  up 60% of the overall score. What the video estimates (strike guessed from
+  launch, modelled carry, launch angle) is shown but not scored, because it
+  rests on a guessed body size and the slow-motion setting.
+
+## Where the targets come from
+
+- **Tempo.** Tour average 3.7 to 3.9 : 1. Two thirds of men with a driver
+  are 2.7 to 5.1, and with a mid-iron 2.9 to 4.7 (Sportsbox).
+- **Head.** No published tour head data was found, so the band is set from
+  the chest and torso data. Torso height at impact is 1 in lower to 2 in
+  higher than at address (Penn State). The tour chest drops about 2 in in the
+  downswing and rises about 1 in through impact. It also stays a few cm behind
+  its address spot, since the pelvis leads it by more than 6.5 in (Sportsbox).
+  The head moves a little more than the chest, so the band is a little wider.
+  This is the least well sourced of the five targets.
+- **Hip sway at top.** Tour pelvis is -1.7 to +0.5 in from address at the top
+  for men with a driver, about 2 in at its deepest (Sportsbox), and about ±1 in
+  at the top (Penn State).
+- **Hips at impact.** Tour pelvis is 4.5 in (driver) to 4.8 in (mid-iron)
+  toward the target at impact for men, and about 3.5 in for women (Sportsbox).
+- **Posture.** Tour forward bend is about 30° at both setup and impact
+  (Sportsbox). Club golfers were 22.0° at the top and 22.6° at impact
+  (Chu 2010).
+
+### Sources
 
 - **Sportsbox AI 3D Tour Database**: 100 players in each of four groups (PGA Tour and LPGA, driver and mid-iron).
   - Tempo and timing: [MyGolfSpy, "The ideal tempo is 3 to 1: myth or fact?"](https://mygolfspy.com/news-opinion/the-ideal-tempo-is-3-to-1-myth-or-fact-heres-what-tour-players-do/)
   - Sway: [MyGolfSpy, "Don't sway off the ball: myth or fact?"](https://mygolfspy.com/news-opinion/dont-sway-off-the-ball-myth-or-fact-heres-what-tour-players-do/)
   - Turn, bend and lift averages: [Golf Digest, useful swing facts from Sportsbox AI](https://www.golfdigest.com/story/useful-golf-swingfacts-sportsbox-ai-graph)
-- **Myers et al. (2008)**, "Role of upper torso and pelvis rotation in driving performance during the golf swing". 100 recreational golfers, 8-camera 3D motion capture. [PDF](https://chs.uky.edu/sites/default/files/2023-12/Myers_2008_Role%20of%20upper%20torso%20and%20pelvis%20during%20golf%20swing.pdf)
 - **Chu, Sell & Lephart (2010)**, "The relationship between biomechanical variables and driving performance during the golf swing", *Journal of Sports Sciences*. 308 golfers, mean handicap 8.4. [PDF](https://people.stfx.ca:443/smackenz/Courses/HK396/Handouts/Chu%202010%20The%20relationship%20between%20biomechanical%20variables%20and%20driving%20performance.pdf)
 - **Penn State Golf Teaching & Research Center**, typical linear motions from 3D data. [Page](https://golf.psu.edu/biomechanics-of-golf/biomechanical-assessment-of-3d-data/linear-motions)
 
-## Metric by metric
+## What was dropped
 
-| Metric | Target | Published data |
-| --- | --- | --- |
-| Tempo (backswing : downswing) | 2.7 to 4.8 : 1 | Tour average 3.7 to 3.9 : 1. Two thirds of men with a driver are 2.7 to 5.1, and women with a driver 3.0 to 4.8 (Sportsbox). The well-known "3 : 1" is at the quick end of the tour range. |
-| Backswing time | 0.70 to 1.15 s | Tour average 0.87 s (men, driver), about 1 s overall (Sportsbox). |
-| Downswing time | 0.22 to 0.36 s | Tour average 0.23 to 0.25 s (Sportsbox). Club golfers 0.30 ± 0.06 s (Chu 2010). |
-| Shoulder turn at top | 84 to 112° | Tour chest turn 98° (men) and 102° (women) (Sportsbox). Club golfers 94 to 104°, SD 10 to 20° (Myers 2008), and 98 ± 14° (Chu 2010). |
-| Hip turn at top | 35 to 60° | Tour pelvis about 40° (Sportsbox). Club golfers 45 to 50°, SD 10 to 17° (Myers 2008), and 49 ± 12° (Chu 2010). |
-| X-factor | 38 to 61° | Club golfers 44 to 50° on average. The high ball-speed group averaged 59 ± 8°, and separation was the factor most linked to ball speed (Myers 2008). 49 ± 12° (Chu 2010). |
-| Spine tilt at address | 22 to 38° | Tour chest forward bend about 30° at setup (Sportsbox). Trunk tilt 22 ± 7° (Chu 2010). |
-| Spine angle lost by impact | -5 to 5° | Tour forward bend is about the same at setup and impact (Sportsbox). Club golfers 22.0° at the top and 22.6° at impact (Chu 2010). |
-| Head shift at top | 0 to 7 cm | No head data was found. The chest moves 1.3 to 2.5 in (3 to 6 cm) away from the target at its deepest (Sportsbox), and about ±1 in at the top (Penn State). So some head movement is normal, and "keep your head perfectly still" isn't what tour players do. |
-| Head height change at impact | -4 to 5 cm | Torso height at impact is typically 1 in lower to 2 in higher than at address (Penn State). Tour chest drops about 2 in in the downswing, then rises about 1 in through impact (Sportsbox). |
-| Hip sway at top | 0 to 5 cm | Tour pelvis at the top is -1.7 to +0.5 in for men with a driver, and about 2 in away at the deepest point (Sportsbox). Penn State gives about ±1 in at the top. |
-| Lead arm straightness at top | 150 to 180° | No published elbow-angle norm was found. Counts for little in the score. |
-| Hand height at top | (not scored) | No published norm was found. Shown for information only. |
+| Dropped | Why |
+| --- | --- |
+| Shoulder turn, hip turn, X-factor | One camera can't measure rotation to better than about 15°, which is bigger than the gap between skill levels. |
+| Lead arm straightness | The elbow is hidden at the top, and no published norm was found. |
+| Backswing and downswing time | They depend on the slow-motion setting, and tempo already covers them. Both are still shown alongside the tempo. |
+| Head shift at top, head height at impact | Folded into the one head feature, measured at impact where it affects the strike. |
+| Hips ahead of chest | Overlapped hips at impact. |
+| Spine tilt at address | A setup preference with a wide range of good values, not a fault. |
+| Ball position, hands ahead at impact | Need the ball's spot and the wrists at impact, which blur at normal frame rates. Ball position was instruction guidance, not measured data. |
+| Hand height at top | No published norm, and it was never scored. |
 
-## What isn't covered yet
+## Checking it on real swings
 
-- These ranges are for full swings with a driver or mid-iron. Wedges and short shots are shorter and slower.
-- The tour data is about what tour players do, not proof that matching it will make any one golfer better. A golfer can be outside a range and still swing well.
+The test that matters is ranking: tour swings should score above club
+golfers'. `tests/analysis.test.mjs` checks this on synthetic swings. To check
+it on real clips, run `scripts/check-clips.mjs` (see the README) on a set that
+mixes tour and club swings filmed the same way. Tour clips should come out on
+top, and a feature that reorders them is the one to look at. Use real-time
+60 fps or slow motion with the matching setting, and film each view
+separately.

@@ -58,7 +58,7 @@ test('higher handicaps carry less than tour players', () => {
 test('swing targets change with the club where the data says so', () => {
   assert.deepEqual(clubSwingTargets('driver').tempoRatio.range, [2.7, 5.1]);
   assert.deepEqual(clubSwingTargets('7i').tempoRatio.range, [2.9, 4.7]);
-  assert.ok(clubSwingTargets('driver').ballPosition.range[0] > clubSwingTargets('pw').ballPosition.range[1] - 0.3);
+  assert.ok(clubSwingTargets('driver').pelvisSwayImpact.range[0] < clubSwingTargets('7i').pelvisSwayImpact.range[0]);
 });
 
 // ------------------------------------------------------------ ball tracker
@@ -120,13 +120,18 @@ test('no ball in view', () => {
 
 // ------------------------------------------------------------ shot scoring
 
-test('a tour-like 7-iron scores well, a chunked one does not', () => {
+test('the video reads the strike but only what you enter is scored', () => {
+  // Video ball speed rests on a guessed body size and the slow-motion
+  // setting, so it can describe the shot but not score it.
   const good = evaluateShot({ clubId: '7i', levelId: 'pga', launch: { launch: 16, ballSpeed: 122 } });
   assert.equal(good.contact, 'solid');
-  assert.ok(good.score >= 90, `good ${good.score}`);
+  assert.equal(good.score, null);
   const fat = evaluateShot({ clubId: '7i', levelId: 'pga', launch: { launch: 17, ballSpeed: 75 } });
   assert.equal(fat.contact, 'fat');
-  assert.ok(fat.score < 40, `fat ${fat.score}`);
+  assert.equal(fat.score, null);
+  assert.ok(fat.metrics.length && fat.metrics.every((m) => !m.scored));
+  const told = evaluateShot({ clubId: '7i', levelId: 'pga', manual: { contact: 'solid', carry: 172 } });
+  assert.ok(told.score >= 90, `told ${told.score}`);
 });
 
 test('what the golfer reports beats the video', () => {

@@ -71,7 +71,7 @@ try {
         contact: a.shot.contact, contactSource: a.shot.contactSource,
         launch: a.shot.launch, ballSpeed: a.shot.ballSpeed, carry: a.shot.carry,
         mismatch: a.mismatch && { kind: a.mismatch.kind, causes: a.mismatch.causes.map((x) => x.key) },
-        metrics: Object.fromEntries(a.metrics.map((m) => [m.key, { v: +m.value.toFixed(2), s: m.score, st: m.status }])),
+        metrics: Object.fromEntries(a.metrics.map((m) => [m.key, { v: +m.value.toFixed(2), s: m.score, st: m.status, scored: m.scored, conf: +m.confidence.toFixed(2) }])),
       };
     });
     if (dump) {

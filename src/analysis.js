@@ -67,10 +67,12 @@ export function angleDiff(a, b) {
 
 /**
  * Fill frames with no detection by linear interpolation (holding the ends),
- * then smooth every coordinate with a centred moving average.
+ * then smooth every coordinate with a centred moving average. The window
+ * is kept short (3 frames): a tour downswing is only 7 or 8 frames of
+ * real-time video, and a wider window smears it and the tempo with it.
  * Returns a new array; frames keep their `t`. Throws if no frame has a pose.
  */
-export function cleanTrack(frames, { window = 5 } = {}) {
+export function cleanTrack(frames, { window = 3 } = {}) {
   const keys = ['lm', 'world'];
   const out = frames.map((f) => ({ t: f.t, detected: !!f.lm, lm: null, world: null }));
   for (const key of keys) {
@@ -171,12 +173,11 @@ export function detectPhases(series) {
   if (peak < 0) throw new Error('Could not find the downswing: the hands never dropped below the shoulders.');
   const peakSpeed = speeds[peak];
 
-  // 2. Impact: lowest hands within a few frames of peak speed.
-  const win = Math.max(2, Math.round(n * 0.03));
+  // 2. Bottom of the swing: follow the hands down from peak speed until
+  //    they start rising. Hand speed peaks before impact (the hands slow
+  //    as the club catches up), so the bottom can be a few frames on.
   let impact = peak;
-  for (let i = Math.max(0, peak - win); i <= Math.min(n - 1, peak + win); i++) {
-    if (series[i].hands.y > series[impact].hands.y) impact = i;
-  }
+  while (impact + 1 < n && series[impact + 1].hands.y >= series[impact].hands.y) impact++;
 
   // 3. Top: highest hands before impact, searching back until the hands
   //    have settled (so a previous waggle or practice swing is not picked).
@@ -211,7 +212,72 @@ export function detectPhases(series) {
     if (series[i].handHeight > 0 && speeds[i] < 0.12 * peakSpeed) { finish = i; break; }
   }
 
-  return { address, top, impact, finish, peakSpeed };
+  // 6. Times between frames. A tour downswing lasts about 0.25 s, only 7 or
+  //    8 frames of real-time video, so whole-frame times put up to 15% of
+  //    error into the tempo. Each moment is placed between frames instead.
+  const times = {
+    address: takeawayTime(series, rest, top, torso, still),
+    top: topTime(series, top),
+    impact: impactTime(series, top, impact, rest, torso),
+  };
+  // Impact is the frame nearest that moment (the hands' lowest point is
+  // usually just after it).
+  while (impact - 1 > top && Math.abs(series[impact - 1].t - times.impact) < Math.abs(series[impact].t - times.impact)) impact--;
+
+  return { address, top, impact, finish, peakSpeed, times };
+}
+
+/**
+ * When the hands start back, between frames: the times the hands pass 5%
+ * and 15% of a torso length from where they rested, carried back to zero
+ * on the curve of hands speeding up from rest (distance growing with time
+ * squared), so a slow, smooth takeaway is not timed late.
+ */
+function takeawayTime(series, rest, top, torso, still) {
+  // The still spell before the takeaway: the start can't be earlier.
+  let from = rest;
+  while (from > 0 && series[from - 1].handSpeed < still) from--;
+  const d = (i) => dist2(series[i].hands, series[rest].hands) / torso;
+  const cross = (level) => {
+    for (let i = rest + 1; i <= top; i++) {
+      if (d(i) >= level) {
+        const w = (level - d(i - 1)) / (d(i) - d(i - 1) || 1);
+        return series[i - 1].t + w * (series[i].t - series[i - 1].t);
+      }
+    }
+    return NaN;
+  };
+  const t1 = cross(0.05), t2 = cross(0.15);
+  if (!Number.isFinite(t1) || !Number.isFinite(t2) || t2 <= t1) return series[rest].t;
+  return Math.max(series[from].t, t1 - (t2 - t1) / (Math.sqrt(3) - 1));
+}
+
+/** Top of the backswing between frames: a parabola through the highest hand frames. */
+function topTime(series, top) {
+  if (top < 1 || top >= series.length - 1) return series[top].t;
+  const [a, b, c] = [series[top - 1], series[top], series[top + 1]].map((s) => s.hands.y);
+  const den = a - 2 * b + c;
+  const off = den ? Math.max(-0.5, Math.min(0.5, (a - c) / (2 * den))) : 0;
+  const dt = (series[top + 1].t - series[top - 1].t) / 2;
+  return series[top].t + off * dt;
+}
+
+/**
+ * Impact between frames from the hands: the moment they come back down to
+ * just above their address height (hands are a little higher at impact
+ * than at address). Falls back to the impact frame. The ball, when it is
+ * seen leaving, replaces this (see remeasureWithBall).
+ */
+function impactTime(series, top, impact, rest, torso) {
+  const level = series[rest].hands.y - 0.1 * torso;
+  for (let i = top + 1; i <= impact; i++) {
+    const y0 = series[i - 1].hands.y, y1 = series[i].hands.y;
+    if (y0 < level && y1 >= level) {
+      const w = (level - y0) / (y1 - y0);
+      return series[i - 1].t + w * (series[i].t - series[i - 1].t);
+    }
+  }
+  return series[impact].t;
 }
 
 // ---------------------------------------------------------------- metrics
@@ -234,53 +300,66 @@ import { CLUB_SOURCES } from './clubs.js';
 for (const [k, v] of Object.entries(CLUB_SOURCES)) if (!SOURCES[k]) SOURCES[k] = v;
 
 /**
- * Metric definitions. `range` is the target range, `tol` how far outside it
- * the score drops to zero, `views` which camera angles it is valid for,
- * `sources` the reference data behind the range, `basis` a one-line note.
+ * The five features the swing is judged on. Each was picked because it
+ *  1. separates good ball strikers from poor ones in published 3D data,
+ *  2. can be measured from one 2D video with body landmarks MediaPipe finds
+ *     reliably (head, hips, shoulders, hands at slow moments), and
+ *  3. doesn't overlap another feature, so no fault is counted twice.
+ * Rotation (shoulder turn, hip turn, X-factor), lead arm bend and the
+ * hand-at-impact measures were dropped: one camera can't see them well
+ * enough, and their noise was outweighing real differences between swings.
  *
- * Ranges are set to roughly one standard deviation around tour or skilled
- * amateur averages measured with 3D systems, widened a little where this
- * app's single 2D camera measures less precisely. A weight of 0 means the
- * metric is shown for information but not scored, because no published
- * norm was found for it.
+ * `range` is the target band (full marks inside it). `sd` sets how fast
+ * the score falls outside it: one sd out scores 61, two sd out 14. `views`
+ * is where a feature can be seen, `lm` the landmarks it depends on (to
+ * check the tracking was confident enough to score it), `at` the swing
+ * positions it is read at.
  */
 export const METRICS = {
-  tempoRatio:      { label: 'Tempo (backswing : downswing)', unit: ': 1', range: [2.7, 4.8], tol: 1.5, weight: 1.5, views: ['face-on', 'down-the-line'],
-                     sources: ['sportsboxTempo'], basis: 'Tour players average about 3.7 to 3.9 : 1; two thirds of men with a driver fall between 2.7 and 5.1.' },
-  backswingTime:   { label: 'Backswing time', unit: 's', range: [0.7, 1.15], tol: 0.5, weight: 0.5, views: ['face-on', 'down-the-line'],
-                     sources: ['sportsboxTempo'], basis: 'Tour average about 0.87 s for men with a driver and about 1 s overall.' },
-  downswingTime:   { label: 'Downswing time', unit: 's', range: [0.22, 0.36], tol: 0.2, weight: 0.5, views: ['face-on', 'down-the-line'],
-                     sources: ['sportsboxTempo', 'chu2010'], basis: 'Tour average 0.23 to 0.25 s; 308 club golfers averaged 0.30 ± 0.06 s.' },
-  shoulderTurn:    { label: 'Shoulder turn at top', unit: '°', range: [84, 112], tol: 30, weight: 0.6, views: ['face-on'], estimate: true,
-                     sources: ['sportsboxFacts', 'myers2008', 'chu2010'], basis: 'Tour chest turn about 98° (men) to 102° (women); club golfers 94 to 104°, SD about 14°.' },
-  hipTurn:         { label: 'Hip turn at top', unit: '°', range: [35, 60], tol: 25, weight: 0.4, views: ['face-on'], estimate: true,
-                     sources: ['sportsboxFacts', 'myers2008', 'chu2010'], basis: 'Tour pelvis turn about 40°; club golfers 45 to 50°, SD about 12°.' },
-  xFactor:         { label: 'X-factor (shoulders minus hips)', unit: '°', range: [38, 61], tol: 25, weight: 0.4, views: ['face-on'], estimate: true,
-                     sources: ['myers2008', 'chu2010'], basis: 'Club golfers average 44 to 49°; the fastest ball-speed group averaged 59°.' },
-  spineTiltAddress:{ label: 'Spine tilt at address', unit: '°', range: [22, 38], tol: 15, weight: 0.8, views: ['down-the-line'],
-                     sources: ['sportsboxFacts', 'chu2010'], basis: 'Tour chest forward bend about 30° at setup; club golfers about 22 ± 7° of trunk tilt.' },
-  spineChange:     { label: 'Spine angle lost by impact', unit: '°', range: [-5, 5], tol: 10, weight: 1.2, views: ['down-the-line'],
-                     sources: ['sportsboxFacts', 'chu2010'], basis: 'Tour forward bend is about the same at setup and impact (about 30° both); club golfers 22.0° at top vs 22.6° at impact.' },
-  headLateralTop:  { label: 'Head shift at top (across the frame)', unit: 'cm', range: [0, 7], tol: 10, weight: 1.0, views: ['face-on', 'down-the-line'],
-                     sources: ['sportsboxSway', 'psuLinear'], basis: 'No head data was found; upper body (chest) sways 1.3 to 2.5 in (3 to 6 cm) away at most for tour players, so a few cm of head movement is normal.' },
-  headDropImpact:  { label: 'Head height change at impact', unit: 'cm', range: [-4, 5], tol: 8, weight: 0.8, views: ['face-on', 'down-the-line'],
-                     sources: ['psuLinear', 'sportsboxFacts'], basis: 'Torso height at impact is typically 1 in lower to 2 in higher than at address; tour chest rises about 1 in through impact.' },
-  hipSwayTop:      { label: 'Hip sway at top', unit: 'cm', range: [0, 5], tol: 8, weight: 0.8, views: ['face-on'],
-                     sources: ['sportsboxSway', 'psuLinear'], basis: 'Tour pelvis is within about -1.7 to +0.5 in (4 cm) of address at the top; about 2 in (5 cm) at the deepest point.' },
-  leadArmTop:      { label: 'Lead arm straightness at top', unit: '°', range: [150, 180], tol: 35, weight: 0.4, views: ['face-on', 'down-the-line'], estimate: true,
-                     sources: [], basis: 'No published elbow-angle norm was found. A fairly straight lead arm is common coaching advice, so this counts for little in the score.' },
-  handHeightTop:   { label: 'Hand height at top (above shoulders)', unit: 'cm', range: [5, 40], tol: 25, weight: 0, views: ['face-on', 'down-the-line'],
-                     sources: [], basis: 'No published norm was found, so this is shown for information only and not scored.' },
-  // Strike: where the body is at impact. These are what separate a flushed
-  // shot from a chunked one with the same backswing.
-  pelvisSwayImpact:{ label: 'Hips toward target at impact', unit: 'cm', range: [7, 20], tol: 10, weight: 1.3, views: ['face-on'], strike: true,
-                     sources: ['sportsboxSway', 'sportsboxStrike'], basis: 'Tour pelvis is about 4.5 to 4.8 in (11 to 12 cm) toward the target at impact (men; women about 3.5 in).' },
-  swayGapImpact:   { label: 'Hips ahead of chest at impact', unit: 'cm', range: [10, 35], tol: 12, weight: 0.5, views: ['face-on'], strike: true,
-                     sources: ['sportsboxFacts', 'sportsboxStrike'], basis: 'Male tour pros have the pelvis more than 6.5 in (16 cm) ahead of the chest by impact, with the chest staying a little behind.' },
-  ballPosition:    { label: 'Ball position in stance', unit: '', range: [-0.15, 0.45], tol: 0.6, weight: 0.3, views: ['face-on'], strike: true, needsBall: true,
-                     sources: ['hackmotion'], basis: 'Fraction of half your stance, toward the target from the middle (0 = centre, 1 = lead foot). Instruction guideline, not measured tour data.' },
-  handsAheadImpact:{ label: 'Hands ahead of ball at impact', unit: 'cm', range: [0, 25], tol: 15, weight: 0.4, views: ['face-on'], strike: true, needsBall: true, irons: true,
-                     sources: ['sportsboxStrike', 'trackmanClassic'], basis: 'Every tour player in the Sportsbox data has the hands ahead of the ball (forward shaft lean) at impact with irons, and tour irons hit down on the ball (attack angle -3 to -5°).' },
+  tempoRatio: {
+    label: 'Tempo (backswing : downswing)', unit: ': 1', range: [2.7, 4.8], sd: 0.8,
+    views: ['face-on', 'down-the-line'], lm: [LM.L_WRIST, LM.R_WRIST], at: ['address', 'top', 'impact'],
+    sources: ['sportsboxTempo'],
+    basis: 'Tour players average about 3.7 to 3.9 : 1; two thirds of men with a driver fall between 2.7 and 5.1. A ratio, so it does not depend on the slow-motion setting.',
+  },
+  headStability: {
+    label: 'Head position at impact', unit: 'cm', range: [0, 0], sd: 4, strike: true,
+    views: ['face-on', 'down-the-line'], lm: [LM.NOSE], at: ['address', 'impact'],
+    sources: ['sportsboxFacts', 'sportsboxSway', 'psuLinear'],
+    basis: 'How far the head ends up outside the band tour players keep it in at impact, compared with address. Staying behind the ball and dipping a little is normal (tour chest drops about 2 in, rises 1 in through impact, and stays a few cm behind its address spot). Rising, or moving ahead of the ball, is what moves the bottom of the swing.',
+  },
+  hipSwayTop: {
+    label: 'Hip sway at top', unit: 'cm', range: [0, 5], sd: 4,
+    views: ['face-on'], lm: [LM.L_HIP, LM.R_HIP], at: ['address', 'top'],
+    sources: ['sportsboxSway', 'psuLinear'],
+    basis: 'Tour pelvis is within about -1.7 to +0.5 in (4 cm) of address at the top; about 2 in (5 cm) at the deepest point.',
+  },
+  pelvisSwayImpact: {
+    label: 'Hips toward target at impact', unit: 'cm', range: [7, 20], sd: 5, strike: true,
+    views: ['face-on'], lm: [LM.L_HIP, LM.R_HIP], at: ['address', 'impact'],
+    sources: ['sportsboxSway', 'sportsboxStrike'],
+    basis: 'Tour pelvis is about 4.5 to 4.8 in (11 to 12 cm) toward the target at impact (men; women about 3.5 in). Getting there is what puts the low point ahead of the ball.',
+  },
+  spineChange: {
+    label: 'Posture held into impact', unit: '°', range: [-5, 5], sd: 5, strike: true,
+    views: ['down-the-line'], lm: [LM.L_SHOULDER, LM.R_SHOULDER, LM.L_HIP, LM.R_HIP], at: ['address', 'impact'],
+    sources: ['sportsboxFacts', 'chu2010'],
+    basis: 'Forward bend lost between address and impact (positive = stood up). Tour forward bend is about the same at setup and impact (about 30° both); club golfers 22.0° at top vs 22.6° at impact.',
+  },
+};
+
+/**
+ * The band tour players keep the head in at impact, compared with address,
+ * in cm. Face-on, "back" is away from the target; down the line it is
+ * toward or away from the ball, which has no published norm, so it gets a
+ * wide, even band.
+ * GUESS: no tour head data was found. These are set from the chest and
+ * torso numbers (Sportsbox, Penn State) plus a little, since the head moves
+ * a little more than the chest.
+ */
+export const HEAD_BAND = {
+  'face-on': { back: 10, forward: 3, down: 6, up: 3 },
+  'down-the-line': { back: 5, forward: 5, down: 6, up: 3 },
 };
 
 /** Spine tilt from vertical, in degrees, from the image (hips -> shoulders). */
@@ -289,107 +368,110 @@ function spineTilt(s) {
 }
 
 /**
- * Compute the metric values for one swing.
+ * How sure the tracking is for a feature, 0..1: the share of frames around
+ * each swing position where the golfer was actually detected (not filled
+ * in), times the landmarks' mean visibility there.
+ */
+function confidence(track, phases, def) {
+  let detected = 0, vis = 0, n = 0;
+  for (const at of def.at) {
+    const c = phases[at];
+    for (let d = -2; d <= 2; d++) {
+      const f = track[Math.min(track.length - 1, Math.max(0, c + d))];
+      n++;
+      if (f.detected) detected++;
+      vis += def.lm.reduce((t, k) => t + (f.lm[k].visibility ?? 1), 0) / def.lm.length;
+    }
+  }
+  return (detected / n) * (vis / n);
+}
+
+/** Below this, a feature is shown but not scored. */
+export const MIN_CONFIDENCE = 0.5;
+
+/**
+ * Compute the features for one swing.
  * options.handed: 'right' | 'left' (lead side is the golfer's left for a right-hander).
  * options.view: 'face-on' | 'down-the-line'.
  * options.slowMotion: how many times slower than real time the clip plays (1 = real time).
  */
-export function computeMetrics(track, series, torso, phases, { handed = 'right', view = 'face-on', slowMotion = 1, club = null, ball = null } = {}) {
+export function computeMetrics(track, series, torso, phases, { handed = 'right', view = 'face-on', slowMotion = 1, club = null } = {}) {
   const { address: A, top: T, impact: I } = phases;
+  const times = phases.times ?? {};
   const cm = (v) => (v / torso) * TORSO_CM;
-  const lead = handed === 'right'
-    ? { shoulder: LM.L_SHOULDER, elbow: LM.L_ELBOW, wrist: LM.L_WRIST }
-    : { shoulder: LM.R_SHOULDER, elbow: LM.R_ELBOW, wrist: LM.R_WRIST };
-  const values = {};
   // Read single-frame measures as the median over 5 frames around the
   // position, so one noisy frame can't swing the result.
   const around = (i, f) => median([-2, -1, 0, 1, 2].map((d) => series[Math.min(series.length - 1, Math.max(0, i + d))]).map(f));
-
-  const tA = series[A].t, tT = series[T].t, tI = series[I].t;
-  // A slow-motion clip stretches time; divide to get real seconds.
-  values.backswingTime = (tT - tA) / slowMotion;
-  values.downswingTime = (tI - tT) / slowMotion;
-  values.tempoRatio = values.downswingTime > 0 ? values.backswingTime / values.downswingTime : NaN;
-
-  // Rotation is the hardest thing to see from one camera, so it is
-  // estimated two ways and the larger is kept (both tend to under-read
-  // when an arm or the head hides a shoulder):
-  //  a) MediaPipe's 3D world landmarks: change in the line's yaw.
-  //  b) The line's 2D width in the frame compared with its widest width in
-  //     the clip: face-on the line starts wide and narrows as you turn;
-  //     down the line it starts end-on and widens.
-  // GUESS: the turn is read as the extreme over the late backswing rather
-  // than the single top frame, to soften tracking glitches at the top.
-  const from = Math.round(A + 0.5 * (T - A));
-  const to = Math.min(series.length - 1, Math.round(T + 0.15 * (I - T)));
-  const turn = (a, b) => {
-    let best3d = NaN, best2d = NaN;
-    const wA = track[A].world;
-    const width = (i) => Math.abs(series[i].l[a].x - series[i].l[b].x);
-    const fullWidth = Math.max(...series.map((s, i) => width(i)));
-    for (let i = from; i <= to; i++) {
-      const wi = track[i].world;
-      if (wA && wi) {
-        const d = angleDiff(yaw(wA[a], wA[b]), yaw(wi[a], wi[b]));
-        best3d = Number.isFinite(best3d) ? Math.max(best3d, d) : d;
-      }
-      if (fullWidth > 0) {
-        const r = Math.min(1, width(i) / fullWidth);
-        const d = view === 'face-on' ? deg(Math.acos(r)) : deg(Math.asin(r));
-        best2d = Number.isFinite(best2d) ? Math.max(best2d, d) : d;
-      }
-    }
-    return Math.max(Number.isFinite(best3d) ? best3d : 0, Number.isFinite(best2d) ? best2d : 0);
-  };
-  values.shoulderTurn = turn(LM.L_SHOULDER, LM.R_SHOULDER);
-  values.hipTurn = turn(LM.L_HIP, LM.R_HIP);
-  values.xFactor = values.shoulderTurn - values.hipTurn;
-
-  const armAt = (i) => { const w = track[i]?.world; return w ? jointAngle(w[lead.shoulder], w[lead.elbow], w[lead.wrist]) : NaN; };
-  values.leadArmTop = median([-2, -1, 0, 1, 2].map((d) => armAt(Math.min(track.length - 1, Math.max(0, T + d)))));
-
-  values.spineTiltAddress = around(A, spineTilt);
-  values.spineChange = values.spineTiltAddress - around(I, spineTilt);
-
-  values.headLateralTop = cm(Math.abs(around(T, (s) => s.nose.x) - around(A, (s) => s.nose.x)));
-  // Positive = head moved up (image y shrinks), negative = dipped.
-  values.headDropImpact = cm(around(A, (s) => s.nose.y) - around(I, (s) => s.nose.y));
-  values.hipSwayTop = cm(Math.abs(around(T, (s) => s.hips.x) - around(A, (s) => s.hips.x)));
-  values.handHeightTop = cm(around(T, (s) => s.shoulders.y - s.hands.y));
-
-  // Strike. Face-on, a right-hander's target is to the right of the frame
-  // (the golfer faces the camera, so their left side is on the right).
+  // Face-on, a right-hander's target is to the right of the frame (the
+  // golfer faces the camera). Down the line, the ball is to their right.
   const toTarget = handed === 'right' ? 1 : -1;
-  const pelvisSway = toTarget * (around(I, (s) => s.hips.x) - around(A, (s) => s.hips.x));
-  const chestSway = toTarget * (around(I, (s) => s.shoulders.x) - around(A, (s) => s.shoulders.x));
-  values.pelvisSwayImpact = cm(pelvisSway);
-  values.swayGapImpact = cm(pelvisSway - chestSway);
-  if (ball) {
-    // ball = { x, y } in the same units as series (normalized y, x * aspect).
-    const ankles = (s) => mid(s.l[LM.L_ANKLE], s.l[LM.R_ANKLE]);
-    const halfStance = around(A, (s) => Math.abs(s.l[LM.L_ANKLE].x - s.l[LM.R_ANKLE].x) / 2);
-    if (halfStance > 0.02 * torso) values.ballPosition = (toTarget * (ball.x - around(A, (s) => ankles(s).x))) / halfStance;
-    values.handsAheadImpact = cm(toTarget * (around(I, (s) => s.hands.x) - ball.x));
-  }
+  const values = {}, extra = {};
+
+  // 1. Tempo, from the times between frames.
+  const tA = times.address ?? series[A].t, tT = times.top ?? series[T].t, tI = times.impact ?? series[I].t;
+  const back = (tT - tA) / slowMotion, down = (tI - tT) / slowMotion;
+  values.tempoRatio = down > 0 ? back / down : NaN;
+  extra.tempoRatio = {
+    detail: `${back.toFixed(2)} s back, ${down.toFixed(2)} s down${slowMotion === 1 ? '' : ` (at ${slowMotion}x slow motion)`}.`,
+    // A ratio this far out means a swing position was misread, not a real tempo.
+    plausible: values.tempoRatio > 1.2 && values.tempoRatio < 7,
+  };
+
+  // 2. Head at impact against the tour band. Positive x = toward the
+  //    target (face-on) or the ball (down the line); positive y = up.
+  const headX = cm(toTarget * (around(I, (s) => s.nose.x) - around(A, (s) => s.nose.x)));
+  const headY = cm(around(A, (s) => s.nose.y) - around(I, (s) => s.nose.y));
+  const band = HEAD_BAND[view] ?? HEAD_BAND['face-on'];
+  const out = {
+    forward: Math.max(0, headX - band.forward), back: Math.max(0, -headX - band.back),
+    up: Math.max(0, headY - band.up), down: Math.max(0, -headY - band.down),
+  };
+  values.headStability = Math.hypot(out.forward + out.back, out.up + out.down);
+  const worst = Object.entries(out).sort((p, q) => q[1] - p[1])[0];
+  const fwd = view === 'face-on' ? ['ahead', 'back'] : ['toward the ball', 'away from the ball'];
+  extra.headStability = {
+    display: `${Math.round(Math.abs(headY))} cm ${headY >= 0 ? 'up' : 'down'}, ${Math.round(Math.abs(headX))} cm ${headX >= 0 ? fwd[0] : fwd[1]}`,
+    target: `up to ${band.down} cm down, ${band.up} cm up, ${band.back} cm ${fwd[1]}, ${band.forward} cm ${fwd[0]}`,
+    fault: worst[1] > 0 ? worst[0] : null,
+    parts: { x: headX, y: headY },
+  };
+
+  // 3. Hip sway at the top.
+  values.hipSwayTop = cm(Math.abs(around(T, (s) => s.hips.x) - around(A, (s) => s.hips.x)));
+
+  // 4. Hips toward the target at impact.
+  values.pelvisSwayImpact = cm(toTarget * (around(I, (s) => s.hips.x) - around(A, (s) => s.hips.x)));
+
+  // 5. Forward bend lost by impact.
+  values.spineChange = around(A, spineTilt) - around(I, spineTilt);
 
   const targets = club ? clubSwingTargets(club) : {};
-  const woods = club === 'driver' || /^\d?w$/.test(club ?? '');
   const metrics = [];
   for (const [key, base] of Object.entries(METRICS)) {
     if (!base.views.includes(view)) continue;
-    if (base.irons && (woods || !club)) continue;
     const value = values[key];
     if (!Number.isFinite(value)) continue;
-    const def = { ...base, ...(targets[key] ?? {}) };
-    metrics.push({ key, ...def, value, score: metricScore(value, def), status: metricStatus(value, def), scored: def.weight > 0 });
+    const def = { ...base, ...(targets[key] ?? {}), ...(extra[key] ?? {}) };
+    const conf = confidence(track, phases, def);
+    let unscoredReason = null;
+    if (conf < MIN_CONFIDENCE) unscoredReason = 'The body was not tracked clearly enough at these swing positions to score this.';
+    else if (def.plausible === false) unscoredReason = 'This came out far outside anything golfers do, so a swing position was probably misread. Trim the clip to one swing.';
+    const status = def.fault ?? metricStatus(value, def);
+    metrics.push({ key, ...def, value, confidence: conf, score: metricScore(value, def), status, scored: !unscoredReason, unscoredReason, weight: 1 });
   }
   return metrics;
 }
 
-/** 100 inside the range, falling linearly to 0 at `tol` outside it. */
-export function metricScore(value, { range: [lo, hi], tol }) {
+/**
+ * 100 inside the range. Outside it, with `sd`: a smooth bell falling to 61
+ * at one sd and 14 at two, so being a little outside a tour band (which a
+ * third of tour players are on any one measure) costs little and only clear
+ * faults cost a lot. With `tol` instead: a straight line to 0 at `tol`.
+ */
+export function metricScore(value, { range: [lo, hi], sd, tol }) {
   if (value >= lo && value <= hi) return 100;
   const off = value < lo ? lo - value : value - hi;
+  if (sd) return Math.round(100 * Math.exp(-0.5 * (off / sd) ** 2));
   return Math.max(0, Math.round(100 * (1 - off / tol)));
 }
 
@@ -400,11 +482,11 @@ export function metricStatus(value, def) {
   return 'ok';
 }
 
-/** Weighted average of metric scores, 0..100. */
+/** Mean of the scored features, 0..100. Every feature counts the same. */
 export function swingScore(metrics) {
   let sum = 0, wsum = 0;
-  for (const m of metrics) { sum += m.score * m.weight; wsum += m.weight; }
-  return wsum ? Math.round(sum / wsum) : 0;
+  for (const m of metrics) if (m.scored) { sum += m.score * m.weight; wsum += m.weight; }
+  return wsum ? Math.round(sum / wsum) : null;
 }
 
 /** Run the whole pipeline on raw frames. */
@@ -425,16 +507,17 @@ export function analyzeSwing(frames, { aspect = 1, handed = 'right', view = 'fac
 /**
  * Re-measure after the ball has been found: the exact impact frame (the
  * frame before the ball left) replaces the hand-path guess when they are
- * close, and the ball's spot adds ball position and hand position at
- * impact. `ball` is { x, y } in normalized image coordinates, or null.
+ * close. Impact is then placed halfway to the next frame, since the ball
+ * left somewhere between the two.
  */
-export function remeasureWithBall(a, { impactIndex = null, ball = null } = {}) {
-  const phases = { ...a.phases };
+export function remeasureWithBall(a, { impactIndex = null } = {}) {
+  const phases = { ...a.phases, times: { ...a.phases.times } };
   if (impactIndex != null && impactIndex > phases.top && Math.abs(impactIndex - phases.impact) <= 5) {
     phases.impact = impactIndex;
     phases.impactFromBall = true;
+    const next = a.series[Math.min(a.series.length - 1, impactIndex + 1)].t;
+    phases.times.impact = (a.series[impactIndex].t + next) / 2;
   }
-  const b = ball ? { x: ball.x * a.options.aspect, y: ball.y } : null;
-  const metrics = computeMetrics(a.track, a.series, a.torso, phases, { ...a.options, ball: b });
+  const metrics = computeMetrics(a.track, a.series, a.torso, phases, a.options);
   return { ...a, phases, metrics, score: swingScore(metrics) };
 }
